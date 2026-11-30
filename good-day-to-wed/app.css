@@ -28,9 +28,19 @@ select.in{background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%)
 .stance b{color:var(--cover-accent)}
 .stance-b{display:flex;gap:16px;margin-top:8px;font-size:14px}
 .stance .text-btn.inline{color:var(--box-ink)}
-.conds{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
+.conds-h{margin:0 4px 6px;font-size:13px;font-weight:700;color:var(--sub)}
+.conds{display:flex;flex-direction:column;gap:6px;margin:0 0 4px}
 .conds .seg{background:var(--card)}
-.conds .sg{min-height:38px;font-size:13.5px}
+.conds .sg{min-height:40px;font-size:13.5px}
+.jumprow{display:flex;justify-content:flex-end;margin:0 0 10px}
+.text-btn.jump{min-height:40px;padding:0 4px;font-size:14px;font-weight:700;color:var(--accent)}
+.check.flash{animation:flash 1.2s ease-out}
+@keyframes flash{0%,40%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+/* 작은 글자 버튼 · 칩은 보이는 크기는 그대로, 누르는 자리만 40px 안팎으로 (2026-11-30 UX 검토) */
+.chip,.d-lunar,.text-btn.inline{position:relative}
+.chip::after,.text-btn.inline::after{content:"";position:absolute;left:-2px;right:-2px;top:-6px;bottom:-6px}
+.text-btn.inline::after{top:-10px;bottom:-10px}
+.d-lunar::after{content:"";position:absolute;left:0;right:0;top:-6px;bottom:-6px}
 
 /* 결과 카드 */
 .card h2.res-h{font-size:clamp(30px,9vw,38px);line-height:1.15}

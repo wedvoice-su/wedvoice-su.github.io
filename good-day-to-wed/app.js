@@ -127,10 +127,26 @@ function qbtn(key, label){ return `<button class="qm" data-help="${key}" aria-la
 function num(n){ return Number(n).toLocaleString("ko-KR"); }
 function dateText(n, short){ const [y, m, d] = ymdOf(n); return short ? `${y}. ${m}. ${d} (${WEEK[weekdayOf(n)]})` : `${y}년 ${m}월 ${d}일 (${WEEK[weekdayOf(n)]})`; }
 
+// ===== 화면 흐름 (폰 뒤로 가기 = 앞 단계, 2026-11-30 UX 검토) =====
+// 화면: home · bride · groom · result. 설명 창이 열려 있으면 뒤로 가기는 창만 닫아요.
+let screen = "home";
+function nav(sc){ history.pushState({ sc }, ""); show(sc); }
+function show(sc){
+  closeHelp(true);
+  if(sc === "result" && !EV) sc = "home";
+  screen = sc;
+  if(sc === "home") home(); else if(sc === "result") result(); else ask(sc);
+}
+window.addEventListener("popstate", e => {
+  const st = e.state || { sc: "home" };
+  if(document.getElementById("sheet")){ closeHelp(true); if(st.sc === screen) return; }
+  show(st.sc);
+});
+
 // ===== (?) 설명 창 =====
 function openHelp(key){
   const h = HELP[key]; if(!h) return;
-  closeHelp();
+  closeHelp(true);
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.id = "sheetBg";
   const sh = document.createElement("div"); sh.className = "sheet"; sh.id = "sheet";
   sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-labelledby", "sheetT");
@@ -141,11 +157,16 @@ function openHelp(key){
     <ul class="src">${h.s.map(k => `<li><a href="${esc(SRC[k][1])}" target="_blank" rel="noopener">${esc(SRC[k][0])}</a></li>`).join("")}</ul>
     <button class="btn ghost" id="sheetX">닫기</button>`;
   document.body.appendChild(bg); document.body.appendChild(sh);
-  bg.onclick = closeHelp; document.getElementById("sheetX").onclick = closeHelp;
+  history.pushState({ sc: screen, sheet: 1 }, "");
+  bg.onclick = () => closeHelp(); document.getElementById("sheetX").onclick = () => closeHelp();
   document.getElementById("sheetX").focus();
 }
-function closeHelp(){ ["sheet", "sheetBg"].forEach(id => { const e = document.getElementById(id); if(e) e.remove(); }); }
-document.addEventListener("keydown", e => { if(e.key === "Escape") closeHelp(); });
+// now = 바로 지우기 (뒤로 가기를 이미 눌렀거나 화면을 새로 그릴 때). 아니면 뒤로 가기 한 칸으로 닫아요.
+function closeHelp(now){
+  if(!now && document.getElementById("sheet") && history.state && history.state.sheet){ history.back(); return; }
+  ["sheet", "sheetBg"].forEach(id => { const e = document.getElementById(id); if(e) e.remove(); });
+}
+document.addEventListener("keydown", e => { if(e.key === "Escape" && document.getElementById("sheet")) closeHelp(); });
 // (?) 버튼은 화면을 다시 그려도 되게 한 번만 걸어 둬요
 app.addEventListener("click", e => { const b = e.target.closest("[data-help]"); if(b){ e.preventDefault(); openHelp(b.dataset.help); } });
 
@@ -166,7 +187,7 @@ function home(){
     <p class="note">※ ${esc(BASIS)} ${esc(STANCE)} <button class="text-btn inline" data-help="why">왜 곳마다 다를까요?</button></p>
     <p class="note">${esc(PRIVACY)}</p>
     ${foot()}`;
-  document.getElementById("start").onclick = () => ask("bride");
+  document.getElementById("start").onclick = () => nav("bride");
 }
 
 // ===== 생년월일 =====
@@ -183,7 +204,13 @@ function dayMax(x){
   if(x.cal === "lunar") return lunarMonthLen(+x.y, +x.m, x.leap && hasLeap(+x.y, +x.m)) || 30;
   return new Date(Date.UTC(+x.y, +x.m, 0)).getUTCDate();
 }
-function opts(from, to, sel, unit){ let h = `<option value="">${unit}</option>`; for(let v = from; v <= to; v++) h += `<option value="${v}"${String(v) === String(sel) ? " selected" : ""}>${v}${unit}</option>`; return h; }
+// desc = 큰 수부터 (태어난 해: 2010 → 1950, 폰에서 90년대까지 덜 내리게 — 2026-11-30 UX 검토)
+function opts(from, to, sel, unit, desc){
+  const one = v => `<option value="${v}"${String(v) === String(sel) ? " selected" : ""}>${v}${unit}</option>`;
+  let h = `<option value="">${unit}</option>`;
+  if(desc) for(let v = to; v >= from; v--) h += one(v); else for(let v = from; v <= to; v++) h += one(v);
+  return h;
+}
 function ask(who){
   plain();
   const x = S[who], male = who === "groom", step = male ? 2 : 1, role = male ? "신랑" : "신부";
@@ -197,7 +224,7 @@ function ask(who){
         <button class="sg${x.cal === "lunar" ? " on" : ""}" data-cal="lunar" aria-pressed="${x.cal === "lunar"}">음력</button>
       </div>
       <div class="ymd">
-        <select class="in" id="by" aria-label="태어난 해">${opts(ys[0], ys[1], x.y, "년")}</select>
+        <select class="in" id="by" aria-label="태어난 해">${opts(ys[0], ys[1], x.y, "년", true)}</select>
         <select class="in" id="bm" aria-label="태어난 달">${opts(1, 12, x.m, "월")}</select>
         <select class="in" id="bd" aria-label="태어난 날">${opts(1, dayMax(x), x.d, "일")}</select>
       </div>
@@ -234,19 +261,20 @@ function ask(who){
   bm.onchange = () => { x.m = bm.value; paint(); };
   bd.onchange = () => { x.d = bd.value; paint(); };
   leap.onchange = () => { x.leap = leap.checked; paint(); };
-  next.onclick = () => { if(!personFrom(x, male)) return; if(male) go(); else ask("groom"); };
-  const back = document.getElementById("back"); if(back) back.onclick = () => ask("bride");
-  document.getElementById("home").onclick = home;
+  next.onclick = () => { if(!personFrom(x, male)) return; if(male) go(); else nav("groom"); };
+  const back = document.getElementById("back"); if(back) back.onclick = () => history.back();
+  document.getElementById("home").onclick = () => nav("home");
   paint();
 }
 
 // ===== 계산 =====
 function go(){
   PB = personFrom(S.bride, false); PG = personFrom(S.groom, true);
-  if(!PB || !PG){ ask(PB ? "groom" : "bride"); return; }
+  if(!PB || !PG){ nav(PB ? "groom" : "bride"); return; }
   EV = DAYS.map((_, i) => evaluate(i, PB, PG));
   S.check = "";
-  reveal("좋은 날 후보,\n찾았어요!", result);
+  history.pushState({ sc: "result" }, ""); screen = "result";
+  reveal("좋은 날 후보,\n찾았어요!", () => { if(screen === "result") result(); });   // 그사이 뒤로 가기를 눌렀으면 결과를 띄우지 않아요
 }
 function longOf(iso){ const l = LONG.find(x => x[0] <= iso && iso <= x[1]); return l ? l[2] : 0; }
 function isPool(e){
@@ -307,11 +335,13 @@ function result(){
       <p>${esc(BASIS)} ${esc(STANCE)}</p>
       <div class="stance-b"><button class="text-btn inline" data-help="how">이렇게 골랐어요</button><button class="text-btn inline" data-help="why">왜 곳마다 다를까요?</button></div>
     </div>
-    <div class="conds" role="group" aria-label="조건 바꾸기">
+    <p class="conds-h" id="condsH">조건을 바꾸면 후보도 바로 바뀌어요</p>
+    <div class="conds" role="group" aria-labelledby="condsH">
       ${seg(YEARS, S.year, "year")}
       ${seg(SEASONS, S.season, "season")}
       ${seg(WKS, S.wk, "wk")}
     </div>
+    <div class="jumprow"><button class="text-btn jump" id="toCheck">이미 생각해 둔 날이 있어요 ↓</button></div>
     <article class="card" id="card">
       <div class="head"><span class="kind">결혼 좋은 날 후보</span><span class="handle">@wed_voice.su</span></div>
       <h2 class="res-h">${top.length ? `좋은 날 후보<br>${top.length}개` : "이 조건엔<br>후보가 없어요"}</h2>
@@ -352,8 +382,14 @@ function result(){
   const ci = document.getElementById("checkIn");
   ci.onchange = () => { S.check = ci.value; paintCheck(); };
   paintCheck();
-  document.getElementById("again").onclick = () => ask("bride");
-  document.getElementById("home").onclick = home;
+  // 위의 "이미 생각해 둔 날이 있어요 ↓" → 맨 아래 날짜 칸으로 (릴스에서 말한 기능이 스크롤 끝에 숨지 않게)
+  document.getElementById("toCheck").onclick = () => {
+    const box = document.getElementById("checkBox");
+    box.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash");
+  };
+  document.getElementById("again").onclick = () => nav("bride");
+  document.getElementById("home").onclick = () => nav("home");
 }
 // 이미 생각해 둔 날: 그날의 좋은 점만 (빠지는 날이어도 "나쁜 날"이라고 쓰지 않아요 — 기획 5가지 중 4번)
 function paintCheck(){
@@ -419,6 +455,7 @@ function soon(){
 function route(){
   const preview = (location.search + location.hash).toLowerCase().includes("preview");
   if(!OPEN && !preview){ soon(); return; }
+  history.replaceState({ sc: "home" }, "");
   home();
 }
 route();
