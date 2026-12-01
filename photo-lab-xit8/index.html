@@ -142,16 +142,17 @@
     <h2><b>1</b>내 구글에 복사하기<span class="done" id="d1" hidden>했어요</span></h2>
     <div id="s1Ready" hidden>
       <a class="btn" id="copyBtn" target="_blank" rel="noopener">내 구글에 복사하기</a>
-      <p class="muted">새 창이 열리면 <b>사본 만들기</b>를 눌러 주세요. 내 구글 드라이브에 표가 하나 생겨요.</p>
+      <p class="muted">새 창이 열리면 <b>사본 만들기</b>를 눌러 주세요. 내 구글 드라이브에 스프레드시트가 하나 생겨요.</p>
+      <p class="muted">이 스프레드시트는 프로그램을 내 구글 계정으로 가져오는 그릇이에요. 사진을 받아도 안에는 아무것도 적히지 않아요. 사진은 드라이브 폴더에 쌓여요.</p>
     </div>
     <div id="s1Empty" hidden>
-      <div class="box warn"><b>원본 표가 아직 없어요</b><p>아래 “원본 만들기”를 먼저 한 번 해 주세요. 사회자님만 하는 일이에요. 신랑신부는 버튼 하나만 누르게 돼요.</p></div>
+      <div class="box warn"><b>원본 스프레드시트가 아직 없어요</b><p>아래 “원본 만들기”를 먼저 한 번 해 주세요. 사회자님만 하는 일이에요. 신랑신부는 버튼 하나만 누르게 돼요.</p></div>
     </div>
     <details id="tpl">
       <summary>원본 만들기 (사회자님만 · 한 번)</summary>
       <ol class="steps">
-        <li>새 구글 표를 열고, 왼쪽 위 제목을 <b>하객 사진 받기</b>로 바꿔요.
-          <a class="btn line" href="https://sheets.new" target="_blank" rel="noopener">새 구글 표 열기</a></li>
+        <li>새 구글 스프레드시트를 열고, 왼쪽 위 제목을 <b>하객 사진 받기</b>로 바꿔요.
+          <a class="btn line" href="https://sheets.new" target="_blank" rel="noopener">새 구글 스프레드시트 열기</a></li>
         <li>위쪽 메뉴에서 <b>확장 프로그램 → Apps Script</b>를 눌러요.
           <small>새 창이 열려요. 왼쪽 위 “제목 없는 프로젝트”도 <b>하객 사진 받기</b>로 바꿔 주세요.</small></li>
         <li>가운데 적혀 있는 글을 모두 지우고, 아래 버튼으로 복사한 것을 붙여 넣어요.
@@ -159,8 +160,8 @@
         <li>왼쪽 톱니바퀴 <b>프로젝트 설정</b>에서 <b>편집기에 ‘appsscript.json’ 매니페스트 파일 표시</b>를 켜요.</li>
         <li>왼쪽 <b>&lt; &gt; 편집기</b>로 돌아가 <b>appsscript.json</b>을 누르고, 글을 모두 지운 뒤 아래 것을 붙여 넣어요. 그다음 저장(Ctrl+S · ⌘+S).
           <button class="btn ghost" id="cpManifest" type="button">설정 파일 복사</button></li>
-        <li>표 창으로 돌아가 오른쪽 위 <b>공유</b> → 일반 액세스를 <b>링크가 있는 모든 사용자 · 뷰어</b>로 → <b>링크 복사</b>.</li>
-        <li>복사한 표 주소를 여기에 붙여 넣어요.
+        <li>스프레드시트 창으로 돌아가 오른쪽 위 <b>공유</b> → 일반 액세스를 <b>링크가 있는 모든 사용자 · 뷰어</b>로 → <b>링크 복사</b>.</li>
+        <li>복사한 스프레드시트 주소를 여기에 붙여 넣어요.
           <input class="field" id="tplIn" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…" style="margin-top:8px">
           <button class="btn" id="tplSave" type="button">원본으로 쓰기</button>
           <p class="err" id="tplErr" hidden></p>
@@ -171,9 +172,9 @@
 
   <section id="s2">
     <h2><b>2</b>배포하기</h2>
-    <p class="note" style="margin-bottom:12px">방금 복사한 표에서 해요. 이 창은 닫지 말고 옆에 두고 보면서 따라 하세요.</p>
+    <p class="note" style="margin-bottom:12px">방금 복사한 스프레드시트에서 해요. 이 창은 닫지 말고 옆에 두고 보면서 따라 하세요.</p>
     <ol class="steps">
-      <li>표의 위쪽 메뉴에서 <b>확장 프로그램 → Apps Script</b>를 눌러요.<small>새 창이 열려요.</small></li>
+      <li>스프레드시트의 위쪽 메뉴에서 <b>확장 프로그램 → Apps Script</b>를 눌러요.<small>새 창이 열려요.</small></li>
       <li>새 창의 오른쪽 위 파란 버튼 <b>배포 → 새 배포</b>를 눌러요.</li>
       <li>왼쪽 “유형 선택” 옆 톱니바퀴를 눌러 <b>웹 앱</b>을 골라요.</li>
       <li>칸 두 개를 확인하고 <b>배포</b>를 눌러요.

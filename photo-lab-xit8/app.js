@@ -7,7 +7,7 @@
   const qs = new URLSearchParams(location.search);
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);   // 내 컴퓨터에서 시험할 때만 참
 
-  // 원본 표의 번호(사회자님 구글 계정). 채우면 ①의 "내 구글에 복사하기"가 누구에게나 바로 켜져요.
+  // 원본 스프레드시트의 번호(사회자님 구글 계정). 채우면 ①의 "내 구글에 복사하기"가 누구에게나 바로 켜져요.
   const TEMPLATE = "";
 
   const LS_KEY = "photo-lab.v1";
@@ -374,7 +374,7 @@
     $("tplSave").onclick = () => {
       const m = /docs\.google\.com\/spreadsheets\/d\/([\w-]{20,})/.exec($("tplIn").value);
       $("tplErr").hidden = !!m; $("tplOk").hidden = !m;
-      if (!m) { $("tplErr").textContent = "구글 표 주소가 아니에요. docs.google.com/spreadsheets/d/ 로 시작하는 주소를 넣어 주세요."; return; }
+      if (!m) { $("tplErr").textContent = "구글 스프레드시트 주소가 아니에요. docs.google.com/spreadsheets/d/ 로 시작하는 주소를 넣어 주세요."; return; }
       C.template = m[1]; save();
       $("tplOk").textContent = "원본으로 정했어요. 위에 “내 구글에 복사하기” 버튼이 켜졌어요.";
       drawTpl();
@@ -386,7 +386,7 @@
       if (!s) return { why: "②의 6에서 복사한 주소를 붙여 넣어 주세요." };
       if (LOCAL && /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(s)) return { id: "local", api: s.split("?")[0] };
       if (/\/dev(\?|$)/.test(s)) return { why: "“테스트 배포” 주소예요. “새 배포”에서 받은, /exec 로 끝나는 주소를 넣어 주세요." };
-      if (/docs\.google\.com\/spreadsheets/.test(s)) return { why: "이건 표 주소예요. ②의 6에서 복사한 주소(/exec 로 끝나요)를 넣어 주세요." };
+      if (/docs\.google\.com\/spreadsheets/.test(s)) return { why: "이건 스프레드시트 주소예요. ②의 6에서 복사한 주소(/exec 로 끝나요)를 넣어 주세요." };
       if (/script\.google\.com\/.*(\/edit|\/projects\/)/.test(s)) return { why: "이건 편집 화면 주소예요. 배포한 뒤에 나오는 “웹 앱” 주소(/exec 로 끝나요)를 넣어 주세요." };
       const m = /\/s\/([\w-]{30,200})(?:\/|$)/.exec(s) || /^([\w-]{30,200})$/.exec(s);
       if (!m) return { why: "주소를 알아볼 수 없어요. https://script.google.com/macros/s/ 로 시작하고 /exec 로 끝나는 주소예요." };
