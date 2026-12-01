@@ -67,6 +67,10 @@
   ol.steps small { display:block; color:var(--sub); font-size:13.5px; margin-top:3px; }
   ol.steps .btn { margin-top:8px; min-height:44px; }
 
+  /* 따라 하는 그림: 누르면 크게 열려요 */
+  .shot { display:block; margin:8px 0 2px; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; line-height:0; }
+  .shot img { display:block; width:100%; height:auto; }
+  .cap { display:block; color:var(--sub); font-size:13px; margin:4px 0 0; }
   details { margin:12px 0 0; border:1.5px dashed var(--line); border-radius:12px; padding:0 14px; }
   details > * { box-sizing:border-box; }
   summary { cursor:pointer; min-height:48px; display:flex; align-items:center; font-weight:700; font-size:15px; }
@@ -143,6 +147,7 @@
     <div id="s1Ready" hidden>
       <a class="btn" id="copyBtn" target="_blank" rel="noopener">내 구글에 복사하기</a>
       <p class="muted">새 창이 열리면 <b>사본 만들기</b>를 눌러 주세요. 내 구글 드라이브에 스프레드시트가 하나 생겨요.</p>
+      <a class="shot" href="guide/1-copy.webp" target="_blank" rel="noopener"><img src="guide/1-copy.webp" width="1000" height="400" loading="lazy" alt="구글 화면 ‘문서 복사’. 파란 버튼 ‘사본 만들기’에 동그라미"></a>
       <p class="muted">이 스프레드시트는 프로그램을 내 구글 계정으로 가져오는 그릇이에요. 사진을 받아도 안에는 아무것도 적히지 않아요. 사진은 드라이브 폴더에 쌓여요.</p>
     </div>
     <div id="s1Empty" hidden>
@@ -172,17 +177,34 @@
 
   <section id="s2">
     <h2><b>2</b>배포하기</h2>
-    <p class="note" style="margin-bottom:12px">방금 복사한 스프레드시트에서 해요. 이 창은 닫지 말고 옆에 두고 보면서 따라 하세요.</p>
+    <p class="note" style="margin-bottom:12px">방금 복사한 스프레드시트에서 해요. 이 창은 닫지 말고 옆에 두고 보면서 따라 하세요. 그림을 누르면 크게 보여요.</p>
     <ol class="steps">
-      <li>스프레드시트의 위쪽 메뉴에서 <b>확장 프로그램 → Apps Script</b>를 눌러요.<small>새 창이 열려요.</small></li>
-      <li>새 창의 오른쪽 위 파란 버튼 <b>배포 → 새 배포</b>를 눌러요.</li>
-      <li>왼쪽 “유형 선택” 옆 톱니바퀴를 눌러 <b>웹 앱</b>을 골라요.</li>
-      <li>칸 두 개를 확인하고 <b>배포</b>를 눌러요.
-        <small>누구로 실행할지: <b>나</b> · 누가 쓸 수 있는지: <b>모든 사용자</b><br>“Google 계정이 있는 모든 사용자”가 아니라 그냥 “모든 사용자”예요. 하객이 로그인 없이 올리려면 이렇게 해야 해요.</small></li>
-      <li><b>액세스 승인</b> → 내 구글 계정 고르기 → <b>허용</b>.
-        <small>“Google에서 확인하지 않은 앱” 화면이 나오면 <b>고급</b> → 맨 아래 <b>…(으)로 이동</b>을 누르면 넘어가요. 나왔는지 아래 ⑥에 표시해 주세요.</small></li>
-      <li>“웹 앱” 아래 주소 옆 <b>복사</b>를 눌러요.</li>
+      <li>스프레드시트 위쪽 메뉴에서 <b>확장 프로그램 → Apps Script</b>를 눌러요.
+        <a class="shot" href="guide/2-menu.webp" target="_blank" rel="noopener"><img src="guide/2-menu.webp" width="1000" height="350" loading="lazy" alt="스프레드시트 메뉴. ‘확장 프로그램’과 그 안의 ‘Apps Script’에 동그라미"></a>
+        <small>새 창이 열려요. “현재 파일을 열 수 없습니다”가 나오면 맨 아래 “안 될 때”를 봐 주세요.</small></li>
+      <li>새 창의 오른쪽 위 파란 버튼 <b>배포</b>를 누르고 <b>새 배포</b>를 골라요.
+        <a class="shot" href="guide/3-deploy-menu.webp" target="_blank" rel="noopener"><img src="guide/3-deploy-menu.webp" width="900" height="430" loading="lazy" alt="Apps Script 화면 오른쪽 위. ‘배포’ 버튼과 ‘새 배포’에 동그라미"></a></li>
+      <li>아무것도 바꾸지 말고 오른쪽 아래 <b>배포</b>를 눌러요.
+        <a class="shot" href="guide/4-new-deploy.webp" target="_blank" rel="noopener"><img src="guide/4-new-deploy.webp" width="1000" height="795" loading="lazy" alt="‘새 배포’ 창. 점선 두 칸은 ‘나’와 ‘모든 사용자’, 오른쪽 아래 ‘배포’ 버튼에 동그라미"></a>
+        <small>점선 두 칸이 <b>나</b>와 <b>모든 사용자</b>로 되어 있는지만 봐 주세요. “Google 계정이 있는 모든 사용자”로 되어 있으면 “모든 사용자”로 바꿔요. 하객이 로그인 없이 올리려면 이렇게 해야 해요.</small></li>
+      <li><b>액세스 승인</b>을 눌러요.
+        <a class="shot" href="guide/5-authorize.webp" target="_blank" rel="noopener"><img src="guide/5-authorize.webp" width="940" height="280" loading="lazy" alt="‘액세스 승인’ 버튼에 동그라미"></a></li>
+      <li>새로 뜬 창에서 내 계정을 고르고 <b>계속(Continue)</b>을 눌러요.
+        <a class="shot" href="guide/6-consent.webp" target="_blank" rel="noopener"><img src="guide/6-consent.webp" width="1000" height="523" loading="lazy" alt="구글 권한 화면. 오른쪽 아래 ‘Continue’ 버튼에 동그라미"></a>
+        <small>영어로 나올 수 있어요. 가운데 적힌 말은 “이 프로그램이 만든 폴더와 파일만 다룬다”는 뜻이에요. 내 드라이브의 다른 파일은 보지 못해요.</small></li>
+      <li>“웹 앱” 아래 주소의 <b>복사</b>를 누르고, <b>완료</b>를 눌러요.
+        <a class="shot" href="guide/7-url.webp" target="_blank" rel="noopener"><img src="guide/7-url.webp" width="808" height="640" loading="lazy" alt="배포가 끝난 창. ‘웹 앱’ 주소 아래 ‘복사’와 오른쪽 아래 ‘완료’에 동그라미. 주소는 가려 둠"></a>
+        <small>그림에서 회색으로 가린 곳에 내 주소가 나와요. 이 주소를 아는 사람은 누구나 사진을 올릴 수 있으니, 하객에게 줄 QR · 링크 말고는 올리지 마세요.</small></li>
     </ol>
+    <details>
+      <summary>안 될 때</summary>
+      <ol class="steps">
+        <li><b>“현재 파일을 열 수 없습니다”</b>가 나와요.
+          <small>크롬에 구글 계정이 여러 개 로그인되어 있고, 첫 번째가 아닌 계정으로 할 때 생겨요. 크롬 시크릿 창(⌘+Shift+N · Ctrl+Shift+N)을 열어 쓸 계정 하나만 로그인하고, ①부터 다시 해 주세요.</small></li>
+        <li><b>“Google에서 확인하지 않은 앱”</b>이라는 화면이 나와요.
+          <small><b>고급</b> → 맨 아래 <b>…(으)로 이동</b>을 누르면 넘어가요. 나왔다면 아래 ⑥에 표시해 주세요.</small></li>
+      </ol>
+    </details>
   </section>
 
   <section id="s3">
