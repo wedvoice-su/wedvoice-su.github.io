@@ -18,7 +18,7 @@
 .hint2.small{font-size:13px;margin:8px 0 0}
 .lbl{display:block;margin:0 0 8px;font-size:15px;font-weight:700}
 .msg{word-break:break-all}
-.dock{position:sticky;bottom:0;z-index:5;margin:16px -20px 0;padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,var(--paper) 78%,transparent)}
+.dock{position:sticky;bottom:0;z-index:5;margin:16px -20px 0;padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,var(--paper) calc(100% - 12px),transparent)}   /* 안내 줄 뒤로 지나가는 글자가 비치지 않게, 위 12px만 흐리게 */
 .dock-line{margin:0 0 8px;font-size:15px;font-weight:700}
 .dock-line span{color:var(--sub);font-weight:500}
 .dock .btn{box-shadow:0 6px 18px rgba(0,0,0,.18)}
@@ -82,6 +82,8 @@ details.help ul,details.help ol{margin:0;padding:0 0 6px 18px}
 .wh-top{grid-area:top;display:flex;gap:6px;align-items:center}
 .wh-name{grid-area:name;font-size:17px;font-weight:900;letter-spacing:-.01em;line-height:1.3}
 .wh-due{grid-area:due;justify-self:end;text-align:right}
+.way-h.wide{grid-template-columns:1fr;grid-template-areas:"top" "name" "due"}
+.way-h.wide .wh-due{justify-self:start;text-align:left}
 .where{font-size:12px;font-weight:700;border-radius:6px;padding:2px 7px}
 .w-clinic,.w-dental{background:var(--w-clinic);color:var(--w-clinic-ink)}
 .w-shop{background:var(--w-shop);color:var(--w-shop-ink)}
@@ -174,6 +176,7 @@ details.help ul,details.help ol{margin:0;padding:0 0 6px 18px}
 .g-row dd{flex:1;margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px;font-weight:700;line-height:1.35}
 .g-row.none dd,.g-row.past dd{color:var(--sub);font-weight:500}
 .g-row.past dd span{text-decoration:line-through}
+.g-tail{display:inline-block;text-decoration:none;margin-left:2px;padding:1px 6px;border:1px solid var(--line);border-radius:5px;font-size:11.5px;font-weight:700;color:var(--sub);white-space:nowrap}
 .g-row.price dd>span:first-child::after{content:" · 참고용";font-size:12px;font-weight:700;color:var(--ref-ink)}
 .g-ref{margin:6px 2px 0;font-size:12.5px;color:var(--ref-ink)}
 .g-warn{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--warn-bg);color:var(--warn-ink);font-size:13.5px}

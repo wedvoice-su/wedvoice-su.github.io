@@ -46,6 +46,7 @@ const T = {
 
   // ===== 3. 결과 =====
   backPick: "‹ 고민 다시 고르기",
+  backMap: "‹ 시술 종류 지도",
   refBar: "참고용 · 추천이 아니에요 · 시기 · 가격은 병원 · 샵마다 달라요",
   resTitleDate: "예식까지 D-{d}",
   resTitleNoDate: "예식일 없이 보는 중",
@@ -134,6 +135,7 @@ const T = {
   calEnd: "끝내기",
   calShoot: "촬영 전 끝내기",
   calNoDue: "시기 설명이 없는 방법",
+  calPast: "시기 지남",
   calStamp: "참고용 · 설명 · 후기에서 모은 시기예요 · 병원 · 샵에 꼭 확인하세요",
   save: "이미지로 저장",
   copy: "글로 복사",

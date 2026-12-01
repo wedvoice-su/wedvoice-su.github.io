@@ -61,12 +61,17 @@ function today(){ const d = new Date(); d.setHours(0, 0, 0, 0); return d; }
 function toDate(s){ const [y, m, d] = String(s).split("-").map(Number); const x = new Date(y, m - 1, d); x.setHours(0, 0, 0, 0); return x; }
 function ymd(d){ return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
 function addDays(d, n){ const x = new Date(d.getTime()); x.setDate(x.getDate() + n); x.setHours(0, 0, 0, 0); return x; }
-const md = d => (d.getMonth() + 1) + "월 " + d.getDate() + "일";
+// 1년 넘게 남은 날짜에는 해를 붙여요 (예식이 13개월 뒤면 "12월 6일까지"가 올해인지 내년인지 헷갈려서). md0 · mdw0 = 해 없이
+const far = d => Math.round((d - today()) / DAY) >= 365;
+const md0 = d => (d.getMonth() + 1) + "월 " + d.getDate() + "일";
+const md = d => (far(d) ? d.getFullYear() + "년 " : "") + md0(d);
+const mdw0 = d => md0(d) + "(" + WD[d.getDay()] + ")";
 const mdw = d => md(d) + "(" + WD[d.getDay()] + ")";
-function mdRange(a, b){            // a ≤ b
+function mdRange(a, b){            // a ≤ b. 끝이 1년 넘게 남았으면 앞 날짜에 해를 붙이고, 해가 바뀔 때만 뒤에도 붙여요
   if(+a === +b) return md(a);
-  if(a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return md(a) + "~" + b.getDate() + "일";
-  return md(a) + "~" + md(b);
+  const y = far(b) ? a.getFullYear() + "년 " : "";
+  if(a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return y + md0(a) + "~" + b.getDate() + "일";
+  return y + md0(a) + "~" + (y && a.getFullYear() !== b.getFullYear() ? b.getFullYear() + "년 " : "") + md0(b);
 }
 // 예식 며칠 전 → 말
 function rel(n){
@@ -132,14 +137,18 @@ function dueChip(w){
 }
 
 // ===== 화면 흐름 (폰 뒤로 가기 = 앞 단계) =====
-let screen = "";
-function go(sc, extra){ history.pushState({ sc, ...(extra || {}) }, ""); render(sc); }
+let screen = "", tapLock = 0;
+// from = 어느 화면에서 왔는지 (결과 화면의 ‹ 버튼 · 지도에서 온 예식일 화면이 이걸 봐요)
+function go(sc, extra){ history.pushState({ sc, from: screen, ...(extra || {}) }, ""); render(sc); }
 function render(sc){
   closeSheet(false);
   if(sc !== "when") afterWhen = "";   // 지도 → 예식일 넣기 → 뒤로 나왔으면, 나중에 고민으로 찾기에서 지도로 가지 않게
   screen = sc;
   ({ home, when, pick, res, map })[sc]();
   window.scrollTo(0, 0);
+  // 화면이 바뀐 직후 0.35초는 누름을 받지 않아요 (버튼을 빠르게 두 번 누르면 두 번째 누름이 새 화면의 같은 자리를 누르던 것)
+  app.style.pointerEvents = "none";
+  clearTimeout(tapLock); tapLock = setTimeout(() => { app.style.pointerEvents = ""; }, 350);
 }
 window.addEventListener("popstate", e => {
   const st = e.state || { sc: "home" };
@@ -192,6 +201,7 @@ function home(){
 let afterWhen = "";              // 지도에서 날짜를 넣으러 왔으면 다시 지도로
 function when(){
   VIEW = S;
+  afterWhen = (history.state || {}).from === "map" ? "map" : "";   // 뒤로 가기로 다시 와도 히스토리에 적힌 대로
   document.body.classList.remove("is-cover");
   app.className = "wrap when";
   const min = ymd(today());
@@ -225,7 +235,12 @@ function when(){
     return ok;
   };
   // 칸에는 사람이 넣은 그대로 두고(오류 문구로 알려 줌), 저장은 맞는 날짜만
-  const keep = () => { const d = fitDates(wed.value, shoot.value); S.wed = d.wed; S.shoot = d.shoot; save(); check(); };
+  const keep = () => {
+    const d = fitDates(wed.value, shoot.value); S.wed = d.wed; S.shoot = d.shoot; save(); check();
+    // 오류 문구가 아래 고정 '다음' 뒤에 숨지 않게 화면 가운데로 (낮은 화면 · 인스타 안 브라우저)
+    const e = [$("#shootErr"), $("#wedErr")].find(x => !x.hidden);
+    if(e) e.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+  };
   wed.addEventListener("input", () => { if(wed.value){ S.noDate = false; nd.classList.remove("on"); nd.setAttribute("aria-pressed", "false"); $("#shootSec").hidden = false; } keep(); });
   shoot.addEventListener("input", keep);
   nd.onclick = () => {
@@ -295,8 +310,10 @@ function res(){
   app.className = "wrap resw";
   const V = VIEW, list = waysFor(V), dl = dLeft();
   const tab = V.tab === "cal" ? "cal" : "ways";
+  // ‹ 버튼: 지도에서 왔거나 고민 없이 담기만 했으면 지도로, 아니면 고민 고르기로 (글자와 가는 곳이 같게)
+  const from = (history.state || {}).from, backTo = from === "map" || !V.worries.length ? "map" : "pick";
   app.innerHTML = `
-    <div class="top"><button class="top-btn" id="back">${esc(isEx() ? "‹ " + T.name : T.backPick)}</button><span></span></div>
+    <div class="top"><button class="top-btn" id="back">${esc(isEx() ? "‹ " + T.name : backTo === "map" ? T.backMap : T.backPick)}</button><span></span></div>
     ${isEx() ? `<div class="ex-bar"><span>${esc("예시예요 · 예식 120일 전 · 웨딩촬영 50일 뒤")}</span><button class="btn accent sm" id="exStart">${esc("내 것으로 시작")}</button></div>` : ""}
     <h2 class="question">${esc(dl != null && dl >= 0 ? fm(T.resTitleDate, { d: dl }) : T.resTitleNoDate)}</h2>
     <p class="lead2">${esc(V.worries.length ? fm(T.resLead, { w: V.worries.length, m: list.length }) : fm(T.resLeadPicked, { n: V.picked.length }))}${V.wed ? " · " + esc("본식 " + mdw(wedD())) : ""}</p>
@@ -308,7 +325,8 @@ function res(){
     <div id="pane">${tab === "ways" ? waysPane(V, list) : calPane(V, list)}</div>
     ${bottomBoxes()}
     ${foot()}`;
-  $("#back").onclick = () => isEx() ? go("home") : history.back();
+  // 바로 앞 화면이 그곳이면 뒤로 가기, 아니면(첫 화면 '이어서 보기'로 온 사람) 그 화면을 새로 열어요
+  $("#back").onclick = () => isEx() ? go("home") : from === backTo ? history.back() : go(backTo);
   const ex = $("#exStart"); if(ex) ex.onclick = () => { VIEW = S; go(S.wed || S.noDate ? "pick" : "when"); };
   $("#tWays").onclick = () => switchTab("ways");
   $("#tCal").onclick = () => switchTab("cal");
@@ -337,8 +355,18 @@ function bindPane(t){
       if(waysFor(VIEW).some(w => w.id === id)) switchTab("ways"); else go("map");
       const el = $(`.way[data-id="${id}"]`); if(el) el.scrollIntoView({ block: "start" });
     }; });
-    prepareImage(T.saveName);
+    readyImage();
   }
+}
+// 이미지 도구(html2canvas)는 화면을 막지 않게 맨 나중에 불러와요. 달력을 먼저 열었으면 도착한 뒤에 저장 버튼을 다시 보여 줘요
+let h2cWait = false;
+function readyImage(){
+  prepareImage(T.saveName);                      // 도구가 아직 없으면 저장 버튼을 숨겨요 (shared/common.js)
+  if(typeof window.html2canvas === "function" || h2cWait) return;
+  const sc = document.querySelector('script[src*="html2canvas"]');
+  if(!sc) return;
+  h2cWait = true;
+  sc.addEventListener("load", () => { const b = $("#save"); if(b && $("#card")){ b.hidden = false; prepareImage(T.saveName); } }, { once: true });
 }
 function toggleCard(el){
   const id = el.dataset.id, open = !el.classList.contains("open");
@@ -379,7 +407,7 @@ function map(){
     <div class="dock"><p class="dock-line" id="mapLine" aria-live="polite"></p><button class="btn main" id="toCal">${esc(T.mapToCal)}</button></div>
     ${foot()}`;
   $("#toHome").onclick = () => go("home");
-  const tw = $("#toWhen"); if(tw) tw.onclick = () => { afterWhen = "map"; go("when"); };
+  const tw = $("#toWhen"); if(tw) tw.onclick = () => go("when");   // 예식일 화면이 from: "map"을 보고 '다음'을 지도로 돌려보내요
   $$("[data-cat]").forEach(b => { b.onclick = () => { const el = $("#cat-" + b.dataset.cat); if(el) el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" }); }; });
   $$(".way-h").forEach(b => { b.onclick = () => toggleCard(b.closest(".way")); });
   $$("[data-pick]").forEach(b => { b.onclick = () => togglePick(b.dataset.pick); });
@@ -413,7 +441,8 @@ const CAT_SAME = { "관리실 · 샵": 1, "집에서": 1 };
 function iBtn(arr, one){
   const ids = (arr || []).filter(s => SRC[s]);
   if(!ids.length) return "";
-  return `<button class="i-btn" data-src="${ids.join(",")}"${one ? ' data-one="1"' : ""} aria-label="${esc(T.srcOpen)}"><span aria-hidden="true">i</span></button>`;
+  // '출처 1개' 안내는 창에 근거가 정말 1개일 때만 (안내 아래에 근거가 2개 나오던 곳이 있었어요)
+  return `<button class="i-btn" data-src="${ids.join(",")}"${one && ids.length === 1 ? ' data-one="1"' : ""} aria-label="${esc(T.srcOpen)}"><span aria-hidden="true">i</span></button>`;
 }
 // 시기 한 줄 (짧게)
 function dueText(r){
@@ -441,13 +470,14 @@ function wayCard(w, V){
   const dueS = w.due ? [...(w.due.says || []).flatMap(x => x.s || []), ...(w.due.s || [])] : [];
   const dueOne = w.due && (w.due.says || []).length === 1 && (w.due.says[0].one);
   // 한눈에: 시기 · 촬영 기준 · 회복 · 가격
-  const row = (k, v, src, one, cls) => `<div class="g-row${cls ? " " + cls : ""}"><dt>${esc(k)}</dt><dd><span>${esc(v)}</span>${iBtn(src, one)}</dd></div>`;
+  const row = (k, v, src, one, cls, tail) => `<div class="g-row${cls ? " " + cls : ""}"><dt>${esc(k)}</dt><dd><span>${esc(v)}${tail ? ` <b class="g-tail">${esc(tail)}</b>` : ""}</span>${iBtn(src, one)}</dd></div>`;
   const rows = [];
   if(g.effect) rows.push(row(T.gEffect, g.effect.v, g.effect.s, g.effect.one));
   if(g.down) rows.push(row(T.gDown, g.down.v, g.down.s, g.down.one));
   rows.push(r ? row(T.gDue, dueText(r), dueS, dueOne, r.state === "past" || (!r.hasEnd && r.sstate === "past") ? "past" : "")
               : row(T.gDue, T.gNone, (w.due && w.due.says || []).some(x => x.nf) ? [] : dueS, false, "none"));
-  if(r && r.ha) rows.push(row(T.gShoot, (+r.ha === +r.hb ? md(r.ha) : mdRange(r.ha, r.hb)) + "까지 끝내기", dueS, dueOne));
+  // 촬영 기준 시기가 지났으면 달력처럼 '시기 지남'을 붙여요
+  if(r && r.ha) rows.push(row(T.gShoot, (+r.ha === +r.hb ? md(r.ha) : mdRange(r.ha, r.hb)) + "까지 끝내기", dueS, dueOne, r.hstate === "past" ? "past" : "", r.hstate === "past" ? T.calPast : ""));
   if(g.price) rows.push(row(T.gPrice, g.price.v, g.price.s, g.price.one, "price"));
   else if(w.price && w.price.none) rows.push(row(T.gPrice, T.gPriceNone, [], false, "none"));
   const pastWarn = r && (r.state === "past" || (!r.hasEnd && r.sstate === "past")) ? `<p class="g-warn">${esc(r.hasEnd ? T.pastNote : T.pastStartNote)}</p>` : "";
@@ -464,13 +494,14 @@ function wayCard(w, V){
   const ask = (w.ask || []).length ? `<details class="more"><summary>${esc(fm(T.askMore, { n: w.ask.length }))}</summary><div class="more-b"><ul class="ask">${w.ask.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></details>` : "";
   const find = (w.q || []).length ? `<div class="finds"><p class="f-h">${esc(T.find)}</p>${w.q.slice(0, 2).map(q => `<div class="find"><span class="fq">${esc(q)}</span><span class="fbtn"><a href="${naverUrl(q)}" target="_blank" rel="noopener">${esc(T.findNaver)}</a><a href="${ytUrl(q)}" target="_blank" rel="noopener">${esc(T.findYoutube)}</a></span></div>`).join("")}</div>` : "";
   const what = w.what ? `<p class="what">${esc(w.what)}${iBtn(w.whatS)}</p>` : "";
+  const chip = dueChip(w), wide = /\d{4}년/.test(chip);   // 해가 붙은 긴 날짜는 이름 아래 줄로 (좁은 폰에서 이름 칸이 눌리지 않게)
   const alias = (w.alias || []).length ? `<p class="alias">${esc(T.alias)} ${esc(w.alias.join(" · "))}</p>` : "";
   return `
     <article class="way${open ? " open" : ""}" data-id="${w.id}">
-      <button class="way-h" aria-expanded="${open}">
+      <button class="way-h${wide ? " wide" : ""}" aria-expanded="${open}">
         <span class="wh-top"><span class="where w-${w.where}">${esc(T.where[w.where])}</span>${w.cat && !CAT_SAME[w.cat] && screen !== "map" ? `<span class="cat">${esc(w.cat)}</span>` : ""}<span class="pk-mark"${picked ? "" : " hidden"}>${esc("담음")}</span></span>
         <span class="wh-name">${esc(w.name)}</span>
-        <span class="wh-due">${dueChip(w)}</span>
+        <span class="wh-due">${chip}</span>
       </button>
       <div class="way-b"${open ? "" : " hidden"}>
         ${what}${alias}
@@ -499,7 +530,7 @@ function calRows(V, list){
   use.forEach(w => {
     const r = dueOf(w);
     if(!r){ none.push(w); return; }
-    if(r.hasStart) rows.push({ w, kind: "start", n: r.shi, n2: r.slo, a: r.sa, b: r.sb, state: r.hasEnd ? "" : r.sstate });
+    if(r.hasStart) rows.push({ w, kind: "start", n: r.shi, n2: r.slo, a: r.sa, b: r.sb, state: r.sstate });
     if(r.hasEnd) rows.push({ w, kind: "end", n: r.hi, n2: r.lo, a: r.a, b: r.b, state: r.state });
     if(r.ha) rows.push({ w, kind: "shoot", n: null, a: r.ha, b: r.hb, state: r.hstate });
   });
@@ -509,7 +540,7 @@ function calRows(V, list){
 // 달력 날짜 칸: 범위는 두 줄로 (11월 2일 / ~1월 1일)
 function calRange(a, b){
   const same = a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
-  return `<span class="d1">${esc(md(a))}</span><span class="d2">~${esc(same ? b.getDate() + "일" : md(b))}</span>`;
+  return `<span class="d1">${esc(md0(a))}</span><span class="d2">~${esc(same ? b.getDate() + "일" : md0(b))}</span>`;   // 해는 달 머리줄에 있어요
 }
 function calPane(V, list){
   const { rows, none, pickedN } = calRows(V, list);
@@ -518,16 +549,16 @@ function calPane(V, list){
   const lines = rows.map(x => {
     let head = "";
     if(x.a){ const h = x.a.getFullYear() + "년 " + (x.a.getMonth() + 1) + "월"; if(h !== lastHead){ lastHead = h; head = `<li class="mh">${esc(h)}</li>`; } }
-    const when = x.a ? (+x.a === +x.b ? esc(mdw(x.a)) : calRange(x.a, x.b)) : esc("예식 " + relRange([x.n, x.n2]) + " 전");
+    const when = x.a ? (+x.a === +x.b ? esc(mdw0(x.a)) : calRange(x.a, x.b)) : esc("예식 " + relRange([x.n, x.n2]) + " 전");
     const kind = x.kind === "start" ? T.calStart : x.kind === "shoot" ? T.calShoot : T.calEnd;
-    return `${head}<li class="cr${x.state === "past" ? " past" : ""}"><span class="cw">${when}</span><span class="cn"><button class="cl" data-goway="${x.w.id}">${esc(x.w.name)}</button><span class="ck k-${x.kind}">${esc(kind)}</span>${x.state === "past" ? `<span class="ck k-past">${esc("시기 지남")}</span>` : ""}</span></li>`;
+    return `${head}<li class="cr${x.state === "past" ? " past" : ""}"><span class="cw">${when}</span><span class="cn"><button class="cl" data-goway="${x.w.id}">${esc(x.w.name)}</button><span class="ck k-${x.kind}">${esc(kind)}</span>${x.state === "past" ? `<span class="ck k-past">${esc(T.calPast)}</span>` : ""}</span></li>`;
   }).join("");
   return `
     <p class="hint2">${esc(pickedN ? fm(T.calPickedOnly, { n: pickedN }) : T.calEmptyPicked)}</p>
     <div class="card cal" id="card">
       <div class="head"><span class="kind">${esc(T.calTitle)}</span><span class="handle">@wed_voice.su</span></div>
       <p class="cal-sub">${esc(W ? (SH ? fm(T.calSubShoot, { date: mdw(W), shoot: mdw(SH) }) : fm(T.calSub, { date: mdw(W) })) : T.calSubNoDate)}</p>
-      <ol class="cal-list">${lines || ""}${W ? `<li class="cr wed"><span class="cw">${esc(mdw(W))}</span><span class="cn"><b>${esc("본식")}</b></span></li>` : ""}</ol>
+      <ol class="cal-list">${lines || ""}${W ? `<li class="cr wed"><span class="cw">${far(W) ? `<span class="d2">${W.getFullYear()}년</span><span class="d1">${esc(mdw0(W))}</span>` : esc(mdw0(W))}</span><span class="cn"><b>${esc("본식")}</b></span></li>` : ""}</ol>
       ${none.length ? `<p class="cal-none"><b>${esc(T.calNoDue)}</b> ${esc(none.map(w => w.name).join(" · "))}</p>` : ""}
       <p class="stamp">${esc(T.calStamp)}</p>
       ${sign()}
