@@ -23,6 +23,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);       // 내
 const PREVIEW = (location.search + location.hash).toLowerCase().includes("preview");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mb = (n) => n < 1048576 ? (n > 0 ? Math.max(1, Math.round(n / 1024)) : 0) + "KB" : (n >= 10485760 ? Math.round(n / 1048576) : Math.round(n / 104857.6) / 10) + "MB";
+const DRIVE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z"/><path d="M12 11v4M10 13h4"/></svg>';
 const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 
 // 이름은 QR이 촘촘해지지 않게 짧은 글자로 바꿔서 주소에 넣어요 (한글 그대로 넣으면 세 배쯤 길어져요)
@@ -139,6 +140,13 @@ function how() {
   app.innerHTML = `
     ${topBar(0)}
     <h2 class="question">${br(T.howTitle)}</h2>
+    <div class="store" role="note">
+      <b>${DRIVE}<span>${esc(T.storeTitle)}</span></b>
+      <p>${esc(T.storeText)}</p>
+      <p class="strong">${esc(T.storeNew)}</p>
+      <a class="btn line" href="https://drive.google.com/settings/storage" target="_blank" rel="noopener">${esc(T.storeBtn)}</a>
+      <p class="small">${esc(T.storeTip)}</p>
+    </div>
     ${phone ? `<div class="warn first"><b>${esc(T.phoneTitle)}</b><p>${esc(T.phoneText)}</p></div>` : ""}
     <ol class="flow">${T.how.map(([h, p], i) => `<li><b>${i + 1}</b><div><strong>${esc(h)}</strong><span>${esc(p)}</span></div></li>`).join("")}</ol>
     <div class="sec"><h3>${esc(T.needTitle)}</h3><ul class="need">${T.need.map((n) => `<li>${esc(n)}</li>`).join("")}</ul><p class="hint2 after">${esc(T.howLead)}</p></div>

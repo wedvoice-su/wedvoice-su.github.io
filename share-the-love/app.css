@@ -48,6 +48,13 @@
 .chip-btn:first-child{background:var(--cover-accent);border-color:var(--cover-accent);color:#fff}
 
 /* ===== 이렇게 모여요 ===== */
+.store{background:var(--card);border:2.5px solid var(--accent);border-radius:20px;padding:16px 16px 14px;margin:4px 0 12px}
+.store b{display:flex;gap:8px;align-items:flex-start;font-size:18px;font-weight:900;line-height:1.35;color:var(--accent);margin:0 0 8px}
+.store b svg{flex:0 0 auto;width:24px;height:24px;margin-top:1px}
+.store p{margin:0 0 6px;font-size:15px;color:var(--sub)}
+.store p.strong{color:var(--ink);font-weight:700}
+.store .btn{margin:10px 0 8px}
+.store p.small{font-size:13.5px;margin:0}
 .flow{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .flow li{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:18px;padding:14px 16px}
 .flow li > b{flex:0 0 30px;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-size:15px;display:grid;place-items:center;margin-top:1px}
