@@ -46,6 +46,7 @@ const GROUPS = [
     { key: "film", label: "식전영상 만들기" },
     { key: "filmPlus", label: "식전영상 만들기 (업그레이드)" },
     { key: "snap", label: "본식 스냅 요청서", soon: true },
+    { key: "guestPhotos", label: "하객 사진 받기", soon: true },
     { key: "select", label: "웨딩사진 셀렉 도우미", soon: true },
     { key: "retouch", label: "웨딩사진 수정 요청서", soon: true }
   ]},
