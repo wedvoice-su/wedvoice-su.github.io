@@ -905,8 +905,22 @@ const Movie = (() => {
         v.onseeked = () => { clearTimeout(to); res(); };
         v.currentTime = t;
       });
+      // 12/7 사파리: 장면을 아직 읽어 오지 않은 영상은 그려도 아무것도 안 나와요(투명) → 첫 장면이 검게 저장됐어요.
+      //  '준비됨'(readyState) 표시도 믿을 수 없어서, 작은 캔버스에 직접 그려 봐요. 안 그려지면 잠깐 기다렸다가
+      //  아주 조금 옆(0.001초)으로 옮겨 읽어 오게 해요 (같은 자리로 옮기면 사파리는 읽어 오지 않아요)
+      const pc = document.createElement('canvas'); pc.width = pc.height = 2;
+      const px = pc.getContext('2d', { willReadFrequently: true });
+      const drawn = () => { try { px.clearRect(0, 0, 2, 2); px.drawImage(v, 0, 0, 2, 2); const d = px.getImageData(0, 0, 2, 2).data; return d[3] + d[7] + d[11] + d[15] > 0; } catch (e) { return true; } };
+      const ready = async t => {
+        for (let k = 1; k <= 4 && !drawn(); k++) {
+          await new Promise(r => setTimeout(r, 60));
+          if (!drawn()) await seek(Math.min(dur - .002, t + .001 * k));
+        }
+      };
       for (let f = 0; f < n; f++) {
-        await seek(Math.max(0, Math.min(dur - .002, start + f / FPS)));
+        const t = Math.max(0, Math.min(dur - .002, start + f / FPS));
+        await seek(t);
+        await ready(t);
         ctx.drawImage(v, 0, 0, cv.width, cv.height);
         await src.add(f / FPS, 1 / FPS);
         if (onp) onp((f + 1) / n);
@@ -1014,16 +1028,35 @@ const Movie = (() => {
   }
 
   // ===== 휴대폰 저장 공간(OPFS)에 바로 쓰기: 쓰고 다시 읽어 봐서 제대로 되는 기기에서만 =====
+  // 12/7: 같은 주소(wedvoice-su.github.io)의 두 식전영상 사이트와 여러 탭이 이 저장 공간을 같이 써요.
+  //  예전엔 사이트가 열릴 때마다 영상 파일을 다 지워서, 다른 탭에서 다 만든 영상까지 지워졌어요 ('파일로 받기'가 안 받아짐).
+  //  이제 만들 때마다 저장 공간 안의 파일 이름을 새로 짓고(os-….mp4), 그 영상을 쓰는 탭이 같은 이름의 잠금(Web Locks)을 쥐고 있어요.
+  //  지울 때는 아무 탭도 안 쥔 파일만 지워요 (탭을 닫으면 잠금이 저절로 풀려요). 잠금으로 가릴 수 없는 파일(옛 이름 · 잠금이 없는 브라우저)은 하루 지난 것만
+  const LOCKS = !!(navigator.locks && navigator.locks.request);
+  const lockName = n => 'nowShowing.file:' + n;
+  const STALE = 24 * 3600e3;
+  const uid = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  function hold(n){   // 잠금을 쥐고, 놓는 함수를 돌려줘요
+    if (!LOCKS) return Promise.resolve(() => {});
+    return new Promise(ok => {
+      try { navigator.locks.request(lockName(n), () => new Promise(release => ok(release))).catch(() => ok(() => {})); }
+      catch (e) { ok(() => {}); }
+    });
+  }
+  let held = null;   // 이 탭이 쓰고 있는 영상 파일의 잠금을 놓는 함수
+  function letGo(){ if (held) { try { held(); } catch (e) {} held = null; } }
+  async function age(dir, n){ try { return Date.now() - (await (await dir.getFileHandle(n)).getFile()).lastModified; } catch (e) { return 0; } }
   async function diskOK(dir){
+    const test = 'selftest-' + uid() + '.bin';   // 탭마다 다른 이름 (두 탭이 동시에 시험해도 서로 안 지워요)
     try {
-      const h = await dir.getFileHandle('selftest.bin', { create: true });
+      const h = await dir.getFileHandle(test, { create: true });
       const w = await h.createWritable();
       await w.write({ type: 'write', position: 0, data: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]) });
       await w.write({ type: 'write', position: 4, data: new Uint8Array([9, 9]) });
       await w.write({ type: 'write', position: 10, data: new Uint8Array([7]) });
       await w.close();
       const b = new Uint8Array(await (await h.getFile()).arrayBuffer());
-      await dir.removeEntry('selftest.bin');
+      await dir.removeEntry(test);
       return b.length === 11 && b[3] === 4 && b[4] === 9 && b[5] === 9 && b[6] === 7 && b[8] === 0 && b[10] === 7;
     } catch (e) { return false; }
   }
@@ -1032,17 +1065,24 @@ const Movie = (() => {
       const dir = await navigator.storage.getDirectory();
       const names = [];
       for await (const [n] of dir.entries()) if (/\.(mp4|bin)$/.test(n)) names.push(n);
-      for (const n of names) await dir.removeEntry(n).catch(() => {});
+      for (const n of names) {
+        if (LOCKS && /^os-.*\.mp4$/.test(n)) {   // 잠금을 바로 쥘 수 있으면(= 아무 탭도 안 씀) 쥔 채로 지워요
+          await navigator.locks.request(lockName(n), { ifAvailable: true }, async l => { if (l) await dir.removeEntry(n).catch(() => {}); }).catch(() => {});
+        } else if (await age(dir, n) > STALE) await dir.removeEntry(n).catch(() => {});
+      }
     } catch (e) {}
   }
   // force: 'memory'면 저장 공간을 안 쓰고 메모리에 모아요 (저장 공간 쓰기가 멈춘 기기에서 다시 만들 때)
   async function target(mb, name, info, force){
+    letGo();   // 이 탭이 전에 만든 영상은 이제 안 써요 (다시 만들면 완성 화면도 새 영상으로 바뀌어요) → 바로 아래 cleanup에서 지워져요
     try {
       if (force !== 'memory' && navigator.storage && navigator.storage.getDirectory) {
         await cleanup();
         const dir = await navigator.storage.getDirectory();
         if (await diskOK(dir)) {
-          const h = await dir.getFileHandle(name, { create: true });
+          const disk = 'os-' + uid() + '.mp4';   // 저장 공간 안의 이름. 받을 때 파일 이름은 그대로 name (식전영상_날짜_이름.mp4)
+          held = await hold(disk);                // 파일을 만들기 전에 잠금부터 (다른 탭이 만들자마자 지우지 않게)
+          const h = await dir.getFileHandle(disk, { create: true });
           const w = await h.createWritable();
           info.store = '휴대폰 저장 공간';
           return { fastStart: 'reserve', target: new mb.StreamTarget(w, { chunked: true, chunkSize: 4 * 1024 * 1024 }),   // 4MB씩 나눠 써요 (16MB씩 쓸 때 아이폰에서 사진을 못 읽는 일이 있었어요)
@@ -1153,6 +1193,7 @@ const Movie = (() => {
       return { file, info };
     } catch (e) {
       if (output) { try { await Promise.race([output.cancel(), new Promise(r => setTimeout(r, 3000))]); } catch (_) {} }
+      letGo();   // 다 못 만든 파일은 아무 데도 안 써요 → 다음에 사이트를 열거나 다시 만들 때 지워져요 (12/7)
       if (e && typeof e === 'object') { e.info = info; if (e.cause) info.cause = e.cause; }
       throw e;
     } finally {
