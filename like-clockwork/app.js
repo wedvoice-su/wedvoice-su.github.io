@@ -1,5 +1,5 @@
-// 결혼식 당일 타임테이블 ㊽: 예식 시각 · 예식 간격 · 이동 시간 → 일어날 시각부터 연회장 인사까지 거꾸로 계산
-// 셈 core.js · 문구 text.js · 공통 기능 shared/common.js · 기획 docs/당일-타임테이블/기획.md · 조사 docs/당일-타임테이블/조사/조사.md
+// 결혼식 당일 타임테이블 ㊽: 예식 시각 · 예식 간격 · 이동 시간 → 일어날 시각부터 웨딩홀에서 나올 때까지 거꾸로 계산
+// 셈 core.js · 문구 text.js · 공통 기능 shared/common.js · 기획 docs/당일-타임테이블/기획.md · 조사 docs/당일-타임테이블/조사/
 // 적은 내용은 이 기기(브라우저)에만 저장해요.
 
 // ===== 공개 설정 ==========================================
@@ -73,7 +73,7 @@ function home(){
     <p class="for">${esc(T.kicker)}</p>
     <h1>${br(T.title)}</h1>
     <div class="bar"></div>
-    <p class="lead">${esc(T.lead)}</p>
+    <p class="lead">${esc(fm(T.lead, { n: T.reviewN }))}</p>
     <div class="pick">
       ${started
         ? `<button id="resume"><span>${esc(T.resume)}</span><span class="q">${esc(fm(T.resumeQ, { time: C.korTime(C.parseHM(S.time)) }))}</span></button>`
@@ -176,9 +176,9 @@ function s2(){
   const paint = () => {
     const R = C.calc(S);
     $("#s2out").innerHTML = `
-      <div><dt>${esc(T.s2Room)}</dt><dd>${esc(fm(T.s2RoomV, { room: clk(R.room) }))}</dd></div>
-      <div><dt>${esc(T.s2Hall)}</dt><dd>${esc(fm(T.s2HallV, { hall: clk(R.hall) }))}</dd></div>`;
-    $("#s2note").textContent = fm(T.s2Note, { arrive: dur(R.arrive) });
+      <div><dt>${esc(T.s2Hall)}</dt><dd>${esc(fm(T.s2HallV, { hall: clk(R.hall) }))}</dd></div>
+      <div><dt>${esc(T.s2Room)}</dt><dd>${esc(fm(T.s2RoomV, { room: clk(R.room) }))}</dd></div>`;
+    $("#s2note").textContent = fm(S.k.arrive != null ? T.s2NoteSet : T.s2Note, { arrive: dur(R.arrive) });
     $$("#slots button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.slot === S.slot));
   };
   $$("#slots button").forEach(b => { b.onclick = () => { S.slot = +b.dataset.slot; save(); paint(); }; });
@@ -204,17 +204,35 @@ function setKnob(key, v){
   S.k[key] = C.clampKnob(key, v);
 }
 function getKnob(key){ return key === "arrive" ? C.arriveOf(S) : S.k[key]; }
+// 고치는 칸 이름: 신랑이 다른 곳에서 준비하면 '집 → 준비하는 곳'
+function knobLabel(key){ return S.groom === "apart" && T.knob[key + ".apart"] ? T.knob[key + ".apart"] : T.knob[key]; }
+
+// ===== 신랑은 어떻게 가요? (같이 · 따로 같은 샵 · 따로 다른 곳) =====
+function groomPick(id){
+  return `<div class="gmode" role="group" aria-label="${esc(T.gAsk)}"${id ? ` id="${id}"` : ""}>
+    ${C.GROOM.map(m => `<button type="button" data-gm="${m}" aria-pressed="${S.groom === m}">
+      <b>${esc(T.gMode[m].t)}</b><span>${esc(T.gMode[m].d)}</span>${T.gMode[m].tag ? `<em>${esc(fm(T.gMode[m].tag, { n: T.groomWithN, all: T.groomKnownN }))}</em>` : ""}
+    </button>`).join("")}
+  </div>`;
+}
 
 // ===== 3. 이동 시간 =====
 function s3(){
   document.body.classList.remove("is-cover");
   app.className = "wrap step";
-  const row = (key, label, extra) => `
+  const row = (key, label) => `
     <div class="trow" data-row="${key}">
       <p class="trow-name">${esc(label)}</p>
       ${ctrHtml(key, label, { typing: true })}
-      ${extra || ""}
     </div>`;
+  const groomIn = () => {
+    if(S.groom === "with") return `<p class="hint2 after">${esc(T.gHelp.with)}</p>`;
+    if(S.groom === "later") return `<p class="hint2 after">${esc(T.gHelp.later)}</p>
+      <div class="g-home"><p class="trow-sub">${esc(T.tGroomHome)}</p>${ctrHtml("g.home", T.tGroom, { typing: true })}</div>`;
+    return `<p class="hint2 after">${esc(T.gHelp.apart)}</p>
+      <div class="g-home"><p class="trow-sub">${esc(T.tGroomPlace)}</p>${ctrHtml("g.home", T.tGroomPlaceL, { typing: true })}</div>
+      <div class="g-home"><p class="trow-sub">${esc(T.tGroomGo)}</p>${ctrHtml("g.go", T.tGroomGoL, { typing: true })}</div>`;
+  };
   app.innerHTML = `
     ${topBar(3)}
     <h2 class="question">${br(T.s3Title)}</h2>
@@ -222,26 +240,24 @@ function s3(){
     <section class="sec">
       ${row("b.home", T.tBride)}
       <div class="trow g">
-        <p class="trow-name">${esc(T.tGroomHead)}</p>
-        <div class="seg two" role="group" aria-label="${esc(T.tGroomHead)}" id="tog">
-          <button type="button" data-tog="0" aria-pressed="${!S.together}">${esc(T.together.no)}</button>
-          <button type="button" data-tog="1" aria-pressed="${S.together}">${esc(T.together.yes)}</button>
-        </div>
-        <div class="g-home" id="gHome"${S.together ? " hidden" : ""}>
-          <p class="trow-sub">${esc(T.tGroomHome)}</p>
-          ${ctrHtml("g.home", T.tGroom, { typing: true })}
-        </div>
-        <p class="hint2 after" id="togHelp"${S.together ? "" : " hidden"}>${esc(T.togetherHelp)}</p>
+        <p class="trow-name">${esc(T.gAsk)}</p>
+        ${groomPick("gm")}
+        <div id="gIn">${groomIn()}</div>
       </div>
-      ${row("toHall", T.tHall)}
+      <div class="trow" data-row="toHall">
+        <p class="trow-name" id="hallName">${esc(S.groom === "apart" ? T.tHallBride : T.tHall)}</p>
+        ${ctrHtml("toHall", T.tHall, { typing: true })}
+      </div>
     </section>
     <div class="dock"><button class="btn main" id="done">${esc(T.s3Done)}</button></div>`;
   bindBack();
   $$(".trow .ctr").forEach(box => bindTypingCtr(box));
-  $$("#tog button").forEach(b => { b.onclick = () => {
-    S.together = b.dataset.tog === "1"; save();
-    $$("#tog button").forEach(x => x.setAttribute("aria-pressed", x === b));
-    $("#gHome").hidden = S.together; $("#togHelp").hidden = !S.together;
+  $$("#gm button").forEach(b => { b.onclick = () => {
+    S.groom = b.dataset.gm; save();
+    $$("#gm button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    $("#gIn").innerHTML = groomIn();
+    $$("#gIn .ctr").forEach(box => bindTypingCtr(box));
+    $("#hallName").textContent = S.groom === "apart" ? T.tHallBride : T.tHall;
   }; });
   $("#done").onclick = () => go("result");
 }
@@ -266,43 +282,56 @@ function bindTypingCtr(box){
 
 // ===== 4. 결과: 타임테이블 =====
 let openRow = "";
+// 줄: id · 시각 t · 이름 label · 설명 sub · 한 줄 팁 tip · 고치는 칸 ed · 글로 보낼 때 설명 tx (없으면 sub)
 function rowsOf(R){
-  const k = S.k;
+  const k = S.k, g = R.g, apart = g.mode === "apart";
   const B = [
     { id: "b.wake", t: R.bWake, label: T.r.wake, tip: T.tip.bWake, ed: ["b.ready"] },
     { id: "b.leave", t: R.bLeave, label: T.r.leave, sub: fm(T.r.leaveSub, { d: dur(k["b.home"]) }), tip: T.tip.bLeave, ed: ["b.home"] },
     { id: "b.shop", t: R.bShop, label: T.r.shop, sub: fm(T.r.shopSubB, { start: clk(R.bStart), d: dur(k["b.shop"]) }), tip: T.tip.bShop, ed: ["b.early", "b.shop"] }
   ];
-  const G = S.together ? [
-    { id: "g.with", t: R.gShop, label: T.r.withBride, sub: fm(T.r.withSub, { start: clk(R.gStart), d: dur(k["g.shop"]) }), tip: T.tip.gWith, ed: ["together", "g.shop"] }
-  ] : [
-    { id: "g.wake", t: R.gWake, label: T.r.wake, tip: T.tip.gWake, ed: ["g.ready", "together"] },
-    { id: "g.leave", t: R.gLeave, label: T.r.leave, sub: fm(T.r.leaveSub, { d: dur(k["g.home"]) }), tip: T.tip.gLeave, ed: ["g.home", "together"] },
-    { id: "g.shop", t: R.gShop, label: T.r.shop, sub: fm(T.r.shopSubG, { start: clk(R.gStart), d: dur(k["g.shop"]) }), tip: T.tip.gShop, ed: ["g.early", "g.shop"] }
+  let G;
+  if(g.mode === "with") G = [
+    { id: "g.with", t: g.shop, label: T.r.gWith, sub: fm(T.r.gWithSub, { wake: clk(g.wake), leave: clk(g.leave) }), tx: T.textGWith, tip: T.tip.gWith, ed: ["groom"] },
+    { id: "g.start", t: g.start, label: T.r.gStart, sub: fm(k["g.gap"] ? T.r.gStartSubGap : T.r.gStartSub, { gap: dur(k["g.gap"]), work: dur(k["g.work"]) }), tip: T.tip.gStart, ed: ["g.gap", "g.work"] },
+    { id: "g.wait", t: g.done, label: T.r.gWait, sub: fm(T.r.gWaitSub, { wait: dur(g.wait), out: clk(R.out) }), tx: fm(T.textGWait, { wait: dur(g.wait) }), tip: T.tip.gWait, ed: ["g.work"] }
+  ];
+  else if(g.mode === "later") G = [
+    { id: "g.wake", t: g.wake, label: T.r.wake, tip: T.tip.gWake, ed: ["g.ready", "groom"] },
+    { id: "g.leave", t: g.leave, label: T.r.leave, sub: fm(T.r.leaveSub, { d: dur(k["g.home"]) }), tip: T.tip.gLeave, ed: ["g.home"] },
+    { id: "g.shop", t: g.shop, label: T.r.gShopLater, sub: fm(T.r.gShopLaterSub, { start: clk(g.start), d: dur(k["g.shop"]) }), tip: T.tip.gShop, ed: ["g.early", "g.shop"] }
+  ];
+  else G = [
+    { id: "g.wake", t: g.wake, label: T.r.wake, tip: T.tip.gWake, ed: ["g.ready", "groom"] },
+    { id: "g.leave", t: g.leave, label: T.r.leave, sub: fm(T.r.leaveSubPlace, { d: dur(k["g.home"]) }), tip: T.tip.gLeave, ed: ["g.home"] },
+    { id: "g.shop", t: g.shop, label: T.r.gPlace, sub: fm(T.r.gPlaceSub, { start: clk(g.start), d: dur(k["g.prep"]) }), tip: T.tip.gShop, ed: ["g.early", "g.prep"] },
+    { id: "g.go", t: g.go, label: T.r.gGo, sub: fm(T.r.gGoSub, { d: dur(k["g.go"]) }), tip: T.tip.gGo, ed: ["g.go"] }
   ];
   const roomAtArrive = R.room > R.T - S.slot;
+  // 웨딩홀에 도착해서 예식 전까지: 시각 순서대로 (값을 고치면 순서가 바뀔 수 있어요)
+  const mid = [
+    { id: "room", t: R.room, label: T.r.room, sub: roomAtArrive ? T.r.roomSubArrive : fm(T.r.roomSub, { slot: S.slot }), tip: T.tip.room, ed: ["slot"] },
+    { id: "greet", t: R.greet, label: T.r.greet, sub: T.r.greetSub, tip: T.tip.greet, ed: ["greet"] },
+    { id: "rehearsal", t: R.rehearsal, label: T.r.rehearsal, sub: T.r.rehearsalSub, tip: T.tip.rehearsal, ed: ["rehearsal"] }
+  ].map((x, i) => Object.assign(x, { i })).sort((a, b) => a.t - b.t || a.i - b.i);
   const Cc = [
-    { id: "out", t: R.out, label: T.r.out, sub: fm(T.r.outSub, { d: dur(k.toHall) }), tip: T.tip.out, ed: ["toHall"] },
-    { id: "hall", t: R.hall, label: T.r.hall, sub: fm(T.r.hallSub, { d: dur(R.arrive) }), ed: ["arrive"] },
-    { id: "room", t: R.room, label: T.r.room, sub: roomAtArrive ? T.r.roomSubArrive : fm(T.r.roomSub, { slot: S.slot }), ed: ["slot"] },
-    { id: "greet", t: R.greet, label: T.r.greet, sub: T.r.greetSub, ed: ["greet"] },
-    { id: "ceremony", t: R.T, label: T.r.ceremony, sub: fm(T.r.ceremonySub, { d: dur(k.ceremony), end: clk(R.cerEnd) }), ed: ["time", "ceremony"], key: true },
-    { id: "photo", t: R.cerEnd, label: T.r.photo, sub: fm(T.r.photoSub, { d: dur(k.photo) }), ed: ["photo"] },
-    { id: "banquet", t: R.photoEnd, label: T.r.banquet, sub: fm(T.r.banquetSub, { d: dur(k.banquet), end: clk(R.end) }), ed: ["banquet"] }
+    { id: "out", t: R.out, label: apart ? T.r.outBride : T.r.out, sub: fm(T.r.outSub, { d: dur(k.toHall) }), tx: fm(T.textOut, { d: dur(k.toHall) }), tip: T.tip.out, ed: ["toHall"] },
+    { id: "hall", t: R.hall, label: apart ? T.r.hallMeet : T.r.hall, sub: fm(T.r.hallSub, { d: dur(R.arrive) }), tip: T.tip.hall, ed: ["arrive"] },
+    ...mid,
+    { id: "ceremony", t: R.T, label: T.r.ceremony, sub: fm(T.r.ceremonySub, { d: dur(k.ceremony), end: clk(R.cerEnd) }), tx: dur(k.ceremony), tip: T.tip.ceremony, ed: ["time", "ceremony"], key: true },
+    { id: "photo", t: R.cerEnd, label: T.r.photo, sub: fm(T.r.photoSub, { d: dur(k.photo) }), tx: dur(k.photo), tip: T.tip.photo, ed: ["photo"] },
+    { id: "banquet", t: R.photoEnd, label: T.r.banquet, sub: fm(T.r.banquetSub, { d: dur(k.banquet), end: clk(R.end) }), tx: fm(T.textBanquet, { d: dur(k.banquet), end: clk(R.end) }), tip: T.tip.banquet, ed: ["banquet"] },
+    { id: "bye", t: R.bye, label: T.r.bye, sub: fm(T.r.byeSub, { d: dur(k.after) }), tip: T.tip.bye, ed: ["after"] }
   ];
   return { B, G, C: Cc };
 }
 
 function edHtml(row){
   const parts = row.ed.map(e => {
-    if(e === "together") return `
+    if(e === "groom") return `
       <div class="ed-item">
-        <p class="ed-l">${esc(T.tGroomHead)}</p>
-        <div class="seg two" role="group" aria-label="${esc(T.tGroom)}">
-          <button type="button" data-tog="0" aria-pressed="${!S.together}">${esc(T.together.no)}</button>
-          <button type="button" data-tog="1" aria-pressed="${S.together}">${esc(T.together.yes)}</button>
-        </div>
-        <p class="ed-why">${esc(T.togetherHelp)}</p>
+        <p class="ed-l">${esc(T.gAsk)}</p>
+        ${groomPick("")}
       </div>`;
     if(e === "slot") return `
       <div class="ed-item">
@@ -315,7 +344,7 @@ function edHtml(row){
         <p class="ed-l">${esc(T.knob.time)}</p>
         ${timeSelects("e")}
       </div>`;
-    const d = C.KNOBS[e], v = getKnob(e);
+    const d = C.KNOBS[e], v = getKnob(e), label = knobLabel(e);
     const isDef = e === "arrive" ? S.k.arrive == null : v === d.def;
     let why = T.why[e];
     if(e === "ceremony" && FLOW && FLOW.total) why += " " + fm(T.why.ceremonyFlow, { n: FLOW.total });
@@ -324,7 +353,7 @@ function edHtml(row){
       : (isDef ? "" : `<button type="button" class="text-btn ed-reset" data-reset="${e}">${esc(fm(T.toDefault, { d: dur(d.def) }))}</button>`);
     return `
       <div class="ed-item">
-        <div class="ed-top"><p class="ed-l">${esc(T.knob[e])}</p>${ctrHtml(e, T.knob[e])}</div>
+        <div class="ed-top"><p class="ed-l">${esc(label)}</p>${ctrHtml(e, label)}</div>
         <p class="ed-why">${esc(why)}</p>
         ${reset}
       </div>`;
@@ -352,14 +381,15 @@ function headLine(R){
   return d ? d + " " + t : t;
 }
 function wakeLine(R){
-  return S.together ? fm(T.wakeTogether, { bw: clk(R.bWake) }) : fm(T.wakeBoth, { bw: clk(R.bWake), gw: clk(R.gWake) });
+  return R.g.mode === "with" ? fm(T.wakeTogether, { bw: clk(R.bWake) }) : fm(T.wakeBoth, { bw: clk(R.bWake), gw: clk(R.g.wake) });
 }
+function groomHead(R){ return T.secGMode[R.g.mode]; }
 
 function cardHtml(R){
   const L = rowsOf(R);
-  const sec = (title, rows, cls) => `
+  const sec = (title, rows, cls, note) => `
     <section class="tt-sec ${cls}">
-      <h3 class="tt-h">${esc(title)}</h3>
+      <h3 class="tt-h">${esc(title)}</h3>${note ? `<span class="tt-note">${esc(note)}</span>` : ""}
       <ol class="tt-list">${rows.map(rowHtml).join("")}</ol>
     </section>`;
   return `
@@ -367,28 +397,53 @@ function cardHtml(R){
     <h2 class="tt-title">${esc(headLine(R))}</h2>
     <p class="tt-wake">${esc(wakeLine(R))}</p>
     ${sec(T.secB, L.B, "b")}
-    ${sec(T.secG, L.G, "g")}
+    ${sec(T.secG, L.G, "g", groomHead(R))}
     ${sec(T.secC, L.C, "c")}
     <div class="tip"><b>${esc(T.tipTitle)}</b><p>${esc(T.mcTip)}</p></div>
-    <p class="cfoot">${esc(T.cardFoot)}</p>
+    <p class="cfoot">${esc(fm(T.cardFoot, { n: T.reviewN }))}</p>
     ${sign()}`;
 }
 
 function warnHtml(R){
   return R.warn.map(w => {
-    const s = fm(T.warn[w], { start: clk(R.bStart), c: dur(S.k.ceremony), p: dur(S.k.photo), slot: S.slot });
+    const s = fm(T.warn[w], { start: clk(R.bStart), c: dur(S.k.ceremony), p: dur(S.k.photo), slot: S.slot, done: clk(R.g.done || 0), out: clk(R.out) });
     return `<div class="warn"><p>${esc(s)}</p></div>`;
   }).join("");
 }
 function askHtml(R){
-  const shop = T.askShopList.map(s => fm(s, { bs: clk(R.bStart), gs: clk(R.gStart), out: clk(R.out) }));
+  const g = R.g, v = { bs: clk(R.bStart), gs: clk(g.start), out: clk(R.out), hall: clk(R.hall), go: clk(g.go || 0) };
+  const shop = [fm(T.askShopTime, v)];
+  if(g.mode === "with") shop.push(fm(T.askShopGroomWith, v));
+  if(g.mode === "later") shop.push(fm(T.askShopGroomLater, v));
+  T.askShopList.forEach(s => shop.push(fm(s, v)));
   if(R.bStart < C.EARLY_FEE) shop.push(T.askShopEarly);
-  const hall = T.askHallList.map(s => fm(s, { hall: clk(R.hall) }));
+  const hall = T.askHallList.map(s => fm(s, v));
+  const place = g.mode === "apart" ? T.askPlaceList.map(s => fm(s, v)) : [];
+  const ul = list => `<ul>${list.map(s => `<li>${esc(s)}</li>`).join("")}</ul>`;
   return `
     <section class="sec ask">
       <h3>${esc(T.askTitle)}</h3>
-      <p class="ask-who">${esc(T.askShop)}</p><ul>${shop.map(s => `<li>${esc(s)}</li>`).join("")}</ul>
-      <p class="ask-who">${esc(T.askHall)}</p><ul>${hall.map(s => `<li>${esc(s)}</li>`).join("")}</ul>
+      <p class="ask-who">${esc(T.askShop)}</p>${ul(shop)}
+      ${place.length ? `<p class="ask-who">${esc(T.askPlace)}</p>${ul(place)}` : ""}
+      <p class="ask-who">${esc(T.askHall)}</p>${ul(hall)}
+    </section>`;
+}
+// 후기에서 모은 당일 꿀팁 (이미지에는 안 들어가요): 가장 많이 나온 5개 + 시간 순서 묶음(눌러서 펼치기)
+function tipsHtml(){
+  const li = it => `<li><span>${esc(it.t)}</span>${it.n ? `<i>${esc(fm(T.tipsCount, { n: it.n }))}</i>` : `<i class="mc">${esc(T.tipsMc)}</i>`}</li>`;
+  const top = T.tips.flatMap(g => g.items).filter(it => it.n).sort((a, b) => b.n - a.n).slice(0, 5);
+  return `
+    <section class="sec tips" id="tips">
+      <h3>${esc(T.tipsTitle)}</h3>
+      <p class="hint2">${esc(fm(T.tipsLead, { n: T.reviewN }))}</p>
+      <p class="tip-h">${esc(T.tipsTop)}</p>
+      <ul class="tip-list best">${top.map(li).join("")}</ul>
+      <p class="tip-h all">${esc(T.tipsAll)}</p>
+      ${T.tips.map(gr => `
+        <details class="tip-g">
+          <summary><span>${esc(gr.h)}</span><i>${esc(fm(T.tipsGroupN, { n: gr.items.length }))}</i></summary>
+          <ul class="tip-list">${gr.items.map(li).join("")}</ul>
+        </details>`).join("")}
     </section>`;
 }
 
@@ -420,12 +475,17 @@ function result(){
     <div id="warns"></div>
     <p class="edit-hint">${esc(T.editHint)}</p>
     <article class="card tt" id="card"></article>
-    <div id="ask"></div>
     <div class="after">
       <div class="btns">
         <button class="btn main" id="save">${esc(T.save)}</button>
         <p class="msg" id="msg" role="status"></p>
         <button class="btn ghost" id="sendTxt">${esc(T.sendText)}</button>
+      </div>
+    </div>
+    <div id="ask"></div>
+    ${tipsHtml()}
+    <div class="after">
+      <div class="btns">
         <button class="btn ghost" id="editTravel">${esc(T.editTravel)}</button>
         ${SITES.flow && SITES.flow.reel ? siteLink("flow", "btn ghost", esc(T.flowLink)) : ""}
         <a class="btn insta" href="${INSTA}" target="_blank" rel="noopener">${esc(T.insta)}</a>
@@ -477,10 +537,10 @@ function bindCard(){
     if(key === "arrive") S.k.arrive = null; else S.k[key] = C.KNOBS[key].def;
     save(); draw(false, rowSel);
   }; });
-  $$("[data-tog]", ed).forEach(b => { b.onclick = () => {
-    S.together = b.dataset.tog === "1"; save();
-    openRow = S.together ? "g.with" : "g.wake";
-    draw(false, `#card [data-tog="${b.dataset.tog}"]`);
+  $$("[data-gm]", ed).forEach(b => { b.onclick = () => {
+    S.groom = b.dataset.gm; save();
+    openRow = S.groom === "with" ? "g.with" : "g.wake";
+    draw(false, `#card [data-gm="${S.groom}"]`);
   }; });
   $$("[data-slot]", ed).forEach(b => { b.onclick = () => { S.slot = +b.dataset.slot; save(); draw(false, `#card [data-slot="${S.slot}"]`); }; });
   if($("#eh", ed)) bindTimeSelects("e", () => draw(false, "#card #eh"));
@@ -489,29 +549,12 @@ function bindCard(){
 
 // ===== 글로 보내기 =====
 function resultText(R){
-  const L = rowsOf(R), k = S.k;
-  const line = (t, label, extra) => clk(t) + " " + label + (extra ? " (" + extra + ")" : "");
+  const L = rowsOf(R);
+  const line = row => clk(row.t) + " " + row.label + ((row.tx || row.sub) ? " (" + (row.tx || row.sub) + ")" : "");
   const out = [fm(T.textHead, { head: headLine(R) }), ""];
-  out.push(T.textSecB);
-  out.push(line(R.bWake, T.r.wake));
-  out.push(line(R.bLeave, T.r.leave, fm(T.r.leaveSub, { d: dur(k["b.home"]) })));
-  out.push(line(R.bShop, T.r.shop, fm(T.textShop, { start: clk(R.bStart), d: dur(k["b.shop"]) })));
-  out.push("", T.textSecG);
-  if(S.together){
-    out.push(line(R.gShop, T.r.withBride, fm(T.textShop, { start: clk(R.gStart), d: dur(k["g.shop"]) })));
-  } else {
-    out.push(line(R.gWake, T.r.wake));
-    out.push(line(R.gLeave, T.r.leave, fm(T.r.leaveSub, { d: dur(k["g.home"]) })));
-    out.push(line(R.gShop, T.r.shop, fm(T.textShop, { start: clk(R.gStart), d: dur(k["g.shop"]) })));
-  }
-  out.push("", T.textSecC);
-  out.push(line(R.out, T.r.out, fm(T.textOut, { d: dur(k.toHall) })));
-  out.push(line(R.hall, T.r.hall));
-  out.push(line(R.room, T.r.room));
-  out.push(line(R.greet, T.r.greet));
-  out.push(line(R.T, T.r.ceremony, dur(k.ceremony)));
-  out.push(line(R.cerEnd, T.r.photo, dur(k.photo)));
-  out.push(line(R.photoEnd, T.r.banquet, fm(T.textBanquet, { d: dur(k.banquet), end: clk(R.end) })));
+  out.push(T.textSecB, ...L.B.map(line));
+  out.push("", T.textSecG + " · " + groomHead(R), ...L.G.map(line));
+  out.push("", T.textSecC, ...L.C.map(line));
   return out.join("\n");
 }
 
