@@ -54,7 +54,7 @@
 
 /* ===== 이동 시간 ===== */
 .trow{padding:12px 0;border-top:1px solid var(--line)}
-.sec > .trow:first-child{border-top:0;padding-top:2px}
+.sec > .trow:first-of-type{border-top:0;padding-top:2px}
 .trow-sub{margin:0 0 8px;font-size:14.5px;font-weight:700;color:var(--sub)}
 .trow-name{margin:0 0 8px;font-size:16.5px;font-weight:700}
 .ctr{display:flex;align-items:center;gap:8px}
