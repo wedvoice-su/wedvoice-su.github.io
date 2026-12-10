@@ -9,16 +9,9 @@ const CORE = (() => {
     "b.home":  { def: 30,  min: 0,  max: 300, step: 5 },   // 신부: 집 → 헤메샵
     "b.early": { def: 10,  min: 0,  max: 60,  step: 5 },   // 신부: 샵 예약 시각보다 일찍 도착 (후기 76개: 0~10분)
     "b.shop":  { def: 180, min: 60, max: 360, step: 10 },  // 신부: 헤어 · 메이크업 · 드레스 (후기 88개 중앙 3시간)
-    // 신랑 — 같이 가요 (with)
+    // 신랑: 신부와 같이 일어나 같은 헤메샵에 가요 (후기 89개 중 85개 · 사회자님 12/10 '따로'는 뺌)
     "g.gap":   { def: 0,   min: 0,  max: 180, step: 10 },  // 신부 시작 뒤 몇 분에 신랑 시작 (후기 10개 중앙 0분)
     "g.work":  { def: 60,  min: 20, max: 180, step: 10 },  // 신랑 헤어 · 메이크업 (후기: 15분~1시간)
-    // 신랑 — 따로 가요 · 같은 샵 (later) / 다른 곳 (apart)
-    "g.ready": { def: 60,  min: 0,  max: 240, step: 10 },  // 일어나서 집 나서기까지
-    "g.home":  { def: 30,  min: 0,  max: 300, step: 5 },   // 집 → 헤메샵 (다른 곳이면 준비하는 곳)
-    "g.early": { def: 10,  min: 0,  max: 60,  step: 5 },   // 예약 시각보다 일찍 도착
-    "g.shop":  { def: 90,  min: 20, max: 240, step: 10 },  // later: 신랑 시작 → 샵 아웃 (헤메 + 예복, 사회자님 예시)
-    "g.prep":  { def: 60,  min: 10, max: 240, step: 10 },  // apart: 준비하는 곳에서 걸리는 시간
-    "g.go":    { def: 30,  min: 0,  max: 300, step: 5 },   // apart: 준비하는 곳 → 웨딩홀
     // 둘이 함께
     "toHall":  { def: 30,  min: 0,  max: 300, step: 5 },   // 헤메샵 → 웨딩홀 (후기 113개 중앙 30분)
     "arrive":  { def: null, min: 20, max: 300, step: 10 }, // 웨딩홀 도착: 예식 몇 분 전 (null = 자동 2시간, 후기 129개 중앙)
@@ -29,8 +22,6 @@ const CORE = (() => {
     "banquet": { def: 60,  min: 0,  max: 240, step: 10 },  // 연회장 인사 (1시간~)
     "after":   { def: 60,  min: 0,  max: 240, step: 10 }   // 연회장 인사 뒤 식사 · 정산 · 짐 정리 (홀 나옴 = 후기 80개 중앙 예식 3시간 뒤)
   };
-  const GROOM = ["with", "later", "apart"];   // 같이 가요 · 따로 가요(같은 샵) · 따로 가요(다른 곳)
-  const GROOM_DEF = "with";
   const SLOTS = [60, 70, 80, 90, 120];   // 예식 간격(대관 시간)
   const SLOT_DEF = 60;
   const ARRIVE_MIN = 120;               // 웨딩홀 도착 자동 = 예식 2시간 전 (후기 129개 중앙 · 예식 간격 60분 · 90분 이상 모두 2시간 안팎)
@@ -40,7 +31,7 @@ const CORE = (() => {
   const MINS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
 
   function blankKnobs(){ const k = {}; Object.keys(KNOBS).forEach(x => { k[x] = KNOBS[x].def; }); return k; }
-  function blank(){ return { v: 1, date: "", time: "", slot: SLOT_DEF, groom: GROOM_DEF, k: blankKnobs() }; }
+  function blank(){ return { v: 1, date: "", time: "", slot: SLOT_DEF, k: blankKnobs() }; }
   function int(v){ v = parseInt(v, 10); return isNaN(v) ? null : v; }
   function clampKnob(key, v){
     const d = KNOBS[key]; if(!d) return null;
@@ -56,8 +47,7 @@ const CORE = (() => {
     b.date = validDate(x.date) ? x.date : "";
     b.time = validTime(x.time) ? x.time : "";
     b.slot = SLOTS.includes(x.slot) ? x.slot : (int(x.slot) && int(x.slot) >= 30 && int(x.slot) <= 180 ? int(x.slot) : SLOT_DEF);
-    // 예전 판(같이 / 따로 두 가지)은 together 로 저장했어요
-    b.groom = GROOM.includes(x.groom) ? x.groom : (x.together === true ? "with" : x.together === false ? "later" : GROOM_DEF);
+    // 예전 판의 신랑 방식(groom · together)과 '따로'용 칸(g.shop 등)은 버려요 — 12/10부터 신랑은 신부와 같이 하나
     const k = x.k && typeof x.k === "object" ? x.k : {};
     Object.keys(KNOBS).forEach(key => {
       if(key === "arrive") b.k.arrive = k.arrive == null ? null : clampKnob("arrive", k.arrive);
@@ -105,27 +95,11 @@ const CORE = (() => {
     const bShop = bStart - k["b.early"];
     const bLeave = bShop - k["b.home"];
     const bWake = bLeave - k["b.ready"];
-    const mode = GROOM.includes(s.groom) ? s.groom : GROOM_DEF;
-    const g = { mode };
-    if(mode === "with"){
-      g.wake = bWake; g.leave = bLeave; g.shop = bShop;
-      g.start = bStart + k["g.gap"];
-      g.done = g.start + k["g.work"];
-      g.wait = Math.max(0, out - g.done);        // 신부가 끝날 때까지 기다리는 시간
-    } else if(mode === "later"){
-      g.start = out - k["g.shop"];
-      g.shop = g.start - k["g.early"];
-      g.leave = g.shop - k["g.home"];
-      g.wake = g.leave - k["g.ready"];
-      g.done = out;
-    } else {                                     // apart: 다른 곳에서 준비하고 웨딩홀에서 만나요
-      g.go = hall - k["g.go"];
-      g.start = g.go - k["g.prep"];
-      g.shop = g.start - k["g.early"];
-      g.leave = g.shop - k["g.home"];
-      g.wake = g.leave - k["g.ready"];
-      g.done = g.go;
-    }
+    // 신랑: 신부와 같이 일어나 같이 나서고, 같은 헤메샵에서 시작해요
+    const g = { wake: bWake, leave: bLeave, shop: bShop };
+    g.start = bStart + k["g.gap"];
+    g.done = g.start + k["g.work"];
+    g.wait = Math.max(0, out - g.done);          // 신부가 끝날 때까지 기다리는 시간
     const room = Math.max(T - s.slot, hall);         // 사진 촬영 · 신부대기실: 앞 예식이 시작할 때부터 (도착보다 이르면 도착 시각)
     const greet = Math.max(T - k.greet, hall);       // 하객 맞이
     const rehearsal = Math.max(T - k.rehearsal, hall); // 리허설
@@ -137,12 +111,12 @@ const CORE = (() => {
     if(bStart < TOO_EARLY) warn.push("tooEarly");
     else if(bStart < EARLY_FEE) warn.push("earlyFee");
     if(k.ceremony + k.photo > s.slot) warn.push("slotShort");
-    if(mode === "with" && g.done > out) warn.push("groomOver");
+    if(g.done > out) warn.push("groomOver");
     return { T, arrive, hall, out, bStart, bShop, bLeave, bWake, g, room, greet, rehearsal, cerEnd, photoEnd, end, bye, warn,
       autoArrive: s.k.arrive == null };
   }
 
-  return { KNOBS, GROOM, GROOM_DEF, SLOTS, SLOT_DEF, ARRIVE_MIN, EARLY_FEE, TOO_EARLY, HOURS, MINS,
+  return { KNOBS, SLOTS, SLOT_DEF, ARRIVE_MIN, EARLY_FEE, TOO_EARLY, HOURS, MINS,
     blank, clean, clampKnob, parseHM, hm, clock, korTime, korDate, dur, autoArrive, arriveOf, calc, validTime, validDate };
 })();
 if(typeof module !== "undefined") module.exports = CORE;
