@@ -37,15 +37,15 @@ const SITES = {
   "makeup": { path: "best-face-forward", reel: "" },  // 헤어 · 메이크업 요청서 (㊻, 미공개. 공개하면 best-face-forward/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
   "guests": { path: "count-us-in", reel: "https://www.instagram.com/reel/Df1fNGjpgZ5/" },  // 보증 인원 계산기 (㉑, 공개 2026-11-17, 릴스 주소 2026-11-18 넣음)
   "hair": { path: "a-cut-above", reel: "" },  // 신랑 헤어 미용실 찾기 (㉚, 미공개. 공개하면 a-cut-above/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
-  "care": { path: "something-new", reel: "" },  // 신부 관리 찾아보기 (㊶, 미공개. 공개하면 something-new/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
-  "timetable": { path: "like-clockwork", reel: "" },  // 결혼식 당일 타임테이블 (㊽, 미공개. 공개하면 like-clockwork/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
-  "dress": { path: "all-dressed-up", reel: "" },  // 드레스 투어 기록 카드 (㊹, 미공개. 공개하면 all-dressed-up/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
+  "care": { path: "something-new", reel: "https://www.instagram.com/reel/DgZlF2qTQWV/" },  // 신부 관리 찾아보기 (㊶, 공개됨, 릴스 주소 2026-12-15 넣음)
+  "timetable": { path: "like-clockwork", reel: "https://www.instagram.com/reel/DgzTdl2pWaX/" },  // 결혼식 당일 타임테이블 (㊽, 공개 2026-12-11, 릴스 주소 2026-12-15 넣음)
+  "dress": { path: "all-dressed-up", reel: "https://www.instagram.com/reel/DgrjzmNpJv5/" },  // 드레스 투어 기록 카드 (㊹, 공개 2026-12-07, 릴스 주소 2026-12-15 넣음)
   "bag": { path: "in-the-bag", reel: "" },  // 본식 가방 체크리스트 (㊼, 미공개. 공개하면 in-the-bag/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
   "taste": { path: "in-good-taste", reel: "" },  // 혼주 취향 테스트 (㊵, 미공개. 공개하면 in-good-taste/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
   "aisleGroom": { path: "down-the-aisle", reel: "" },  // 신랑 본식 동선 영상 (⑦, 미공개. 사이트는 신부와 같은 down-the-aisle/ 하나 — 11/23 합침. 신랑 릴스 올릴 때 down-the-aisle/index.html의 AISLE_OPEN을 true로. 화면 · 엔진은 shared/aisle/)  TODO: 릴스 올리면 주소 넣기
   "aisleBride": { path: "down-the-aisle", reel: "" },  // 신부 본식 동선 영상 (⑨, 같은 사이트 안 신부 버튼. 신부 릴스 올릴 때 down-the-aisle/index.html의 AISLE_BRIDE_OPEN을 true로 — 그 전엔 흐린 "곧 공개돼요")  TODO: 릴스 올리면 주소 넣기
   "talk": { path: "heart-to-heart", reel: "" },  // 결혼 전 대화 카드 (㉔, 미공개. 공개하면 heart-to-heart/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
-  "guestPhotos": { path: "share-the-love", reel: "" },  // 하객 사진 받기 (57, 미공개. 공개하면 share-the-love/app.js의 OPEN을 true로 — 하객 화면 ?to=… 는 스위치와 상관없이 열림)  TODO: 릴스 올리면 주소 넣기
+  "guestPhotos": { path: "share-the-love", reel: "https://www.instagram.com/reel/DgcJsTbp_jQ/" },  // 하객 사진 받기 (57, 공개됨 — 하객 화면 ?to=… 는 스위치와 상관없이 열림, 릴스 주소 2026-12-15 넣음)
   "meet": { path: "breaking-bread", reel: "" }  // 상견례 대화 카드 (㉕, 미공개. 이름은 공개 전까지 바꿀 수 있음. 공개하면 breaking-bread/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
 };
 // =========================================================
