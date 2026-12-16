@@ -16,10 +16,6 @@ const DEBUG = QS.has("debug");
 // false면 주소 뒤에 ?preview 를 붙였을 때만 보여요. (예: …/opening-scene-plus/?preview) — ?preview가 없으면 화면도 만든 영상도 전과 똑같아요
 const CUTOUT_OPEN = false;
 const CUTOUT_ON = CUTOUT_OPEN || QS.has("preview");
-// 입체로 움직이기 (2026-12-15): 사회자님이 공개하라고 하면 true로. false면 주소 뒤에 ?preview 를 붙였을 때만 보여요
-//   ?preview가 없으면 parallax.js도 안 불러오고 깊이 지도도 안 읽어서 화면도 만든 영상도 전과 똑같아요 (아래 '입체로 움직이기')
-const DEPTH_OPEN = false;
-const DEPTH_ON = DEPTH_OPEN || QS.has("preview");
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const SAVE_KEY = "nowShowing.v1";   // 폴더 이름(now-showing → opening-scene, 11/5)이 바뀌어도 저장 이름은 그대로 (만들던 사진·글 유지)
 const SAFE = "사진·영상·음악은 이 휴대폰 안에서만 쓰이고, 어디에도 올라가지 않아요.";   // 2차 업데이트: 영상도 넣을 수 있어서 '사진과 음악은' → '사진·영상·음악은' (사회자님 문구 검토 대상)
@@ -49,12 +45,9 @@ const IC = {
   trash: svg('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 10.5v6M14 10.5v6"/>'),
   cut: svg('<circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.6 8.4L20 16.5M8.6 15.6L20 7.5"/>'),
   person: svg('<rect x="3" y="3" width="18" height="18" rx="3.5" stroke-dasharray="2.6 2.9"/><circle cx="12" cy="9.3" r="2.9"/><path d="M6.6 20.6c.5-4 2.7-6 5.4-6s4.9 2 5.4 6"/>'),   // 인물만 오려 내기 (11/25): 점선 = 오려 내는 금
-  cube: svg('<path d="M12 3.2l7.6 4.3v9L12 20.8l-7.6-4.3v-9z"/><path d="M4.6 7.6L12 12l7.4-4.4M12 12v8.6"/>'),   // 입체로 움직이기 (12/15)
-  clock: svg('<circle cx="12" cy="12.5" r="8"/><path d="M12 8.3v4.4l2.9 1.8"/>'),
   trash16: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.3h11M6.2 4.3V2.7h3.6v1.6M4 4.3l.7 9.1h6.6l.7-9.1M6.6 6.8v4.3M9.4 6.8v4.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'   // 'AI 모델 지우기' 버튼 (음원 편집 사이트와 같은 그림)
 };
 const NEWTAG = '<em class="newtag">NEW</em>';
-const NEWOLD = DEPTH_ON ? "" : NEWTAG;   // 예전 기능(영상 넣기·정렬·프레임·두 장·영상 길이·박자)의 NEW: 입체 기능을 미리 보는 동안에는 떼요 — 새 기능이 묻히지 않게 (UX-설계.md 9장 P2-2, 12/15)
 
 // ===== 영상 속 추천 문장 (초안: 사회자님 검토 전, 근거: docs/식전영상/조사-문구.md) =====
 // 하객께는 '-습니다' 한 줄(15~25자), 영어는 제목·끝 문장에만. "서로 다른 두 사람", "새로운 시작", "평범한 ~ 특별"은 뺐어요(여러 곳에 반복돼 식상할 위험).
@@ -119,8 +112,7 @@ const DB = (() => {
     get: k => again("readonly", s => s.get(k)).catch(() => undefined),
     set: (k, v) => again("readwrite", s => s.put(v, k)).then(() => true, () => false),   // 저장 공간이 부족하면 false
     del: k => again("readwrite", s => s.delete(k)).catch(() => {}),
-    clear: () => again("readwrite", s => s.clear()).catch(() => {}),
-    keys: () => again("readonly", s => s.getAllKeys()).catch(() => [])   // 입체로 움직이기(12/15): 주인 없는 깊이 지도 정리용 (?preview일 때만 불러요)
+    clear: () => again("readwrite", s => s.clear()).catch(() => {})
   };
 })();
 
@@ -141,10 +133,8 @@ const PREV = new Audio();           // 음원 미리듣기
 const jpg = b => new Blob([b], { type: "image/jpeg" });
 const bytesOf = async v => { try { return v instanceof ArrayBuffer ? v : v ? await v.arrayBuffer() : null; } catch (e) { return null; } };
 let LOST = 0;       // 다시 불러오지 못한 사진 수
-let ORDER_OK = false;   // 사진 순서(order)를 읽었는지 (입체로 움직이기 12/15: 못 읽었으면 주인 없는 깊이 지도 정리를 건너뛰어요)
 async function restore(){
   const order = await DB.get("order");
-  ORDER_OK = Array.isArray(order);
   if (Array.isArray(order)) for (const id of order) {
     const p = await DB.get("ph:" + id), m = await DB.get("pm:" + id);
     if (!p) { LOST++; continue; }
@@ -157,8 +147,6 @@ async function restore(){
       item.cut = m.cut;
       if (CUTOUT_ON && !item.vid) { const k = await DB.get("cu:" + id), a = k && await bytesOf(k.a); if (a && k.w && k.h) { item.mask = { w: k.w, h: k.h, a, box: k.box }; await cutThumb(item); } }
     }
-    if (m && m.dp) item.dp = m.dp;   // 입체로 움직이기 (12/15): 사진 하나에서 고른 것("on"·"off")도 늘 들고 있다가 그대로 다시 저장해요
-    if (DEPTH_ON && !item.vid) await dpLoad(item);   // 깊이 지도(dp:)는 기능이 보일 때만 불러와요
     PH.push(item);
     if (!p.bytes) { DB.set("ph:" + id, { id, bytes, thumbBytes, w: p.w, h: p.h }); savePhoto(item); }   // 예전 방식으로 저장된 사진은 새 방식으로 옮겨 둬요
   }
@@ -229,7 +217,6 @@ async function replaceClip(i, c, keepMeta){   // keepMeta: 같은 영상에서 �
   URL.revokeObjectURL(old.url);
   Object.assign(old, { bytes: c.bytes, thumbBytes: c.thumbBytes, w: c.w, h: c.h, taken: c.taken, vid: c.vid, clip: c.clip, src: c.src || null, url: URL.createObjectURL(jpg(c.thumbBytes)), meta: keepMeta ? old.meta : null });
   if (old.cut) cutForget(old);   // 사진을 영상으로 바꾸면 오려 낸 것은 지워요 (11/25)
-  if (DEPTH_ON) dpForget(old);   // 깊이 지도도 (12/15)
   await DB.set("ph:" + old.id, { id: old.id, bytes: c.bytes, thumbBytes: c.thumbBytes, w: c.w, h: c.h, taken: c.taken, vid: c.vid });
   await DB.set("cl:" + old.id, c.clip);
   savePhoto(old); normalize();   // 두 장 장면에 있던 사진이면 한 장씩으로 풀려요
@@ -509,7 +496,6 @@ async function cutWipe(){
 // 얼마나 됐는지: 받는 중에는 MB와 막대, 나머지는 움직이는 막대
 function cutText(j){
   if (j.phase === "dl") return { text: `AI 모델 받는 중… ${(j.a / 1e6).toFixed(j.a < 9.95e6 ? 1 : 0)} / ${Math.round((j.b || CUT_MODEL.mb * 1e6) / 1e6)}MB`, pct: j.b ? Math.min(1, j.a / j.b) : 0 };
-  if (j.phase === "wait") return { text: "입체로 만드는 사진이 끝나면 오려 내요…", pct: null };   // 입체로 움직이기와 같이 쓸 때 (12/15): AI는 한 번에 하나
   if (j.phase === "init") return { text: "AI 모델 준비 중…", pct: null };
   if (j.phase === "run") return { text: "인물을 오려 내는 중…", pct: null };
   return { text: "사진 준비 중…", pct: null };
@@ -533,17 +519,8 @@ function cutRefresh(made){
 }
 // 오려 내기 시작 → 끝나면 결과를 알려요 (못 쓰는 결과·실패면 원래 사진 그대로)
 async function cutStart(p){
-  if (!CUTOUT_ON) return;   // 입체로 움직이기만 공개하는 날을 위해 (12/15 코드 검토 P1-2)
   if (CUT || !p || p.vid) return;
   CUT_MSG = null; CUT_GONE = "";
-  if (DEPTH_ON && DP && DP.pid) {   // 입체로 만드는 사진이 있으면 그 한 장이 끝난 뒤 바로 (두 AI를 같이 돌리지 않아요 — 메모리, 12/15)
-    const hold = CUT = { pid: p.id, phase: "wait", a: 0, b: 0 };
-    cutRefresh();
-    await dpPhotoDone();
-    if (CUT !== hold) return;   // 기다리는 사이 그만뒀어요
-    CUT = null;
-  }
-  if (DEPTH_ON) dpRest();   // 쉬고 있는 입체 워커는 닫아요
   let r;
   const run = cutMake(p);
   cutRefresh();
@@ -618,979 +595,6 @@ function cutCardBind(i, front){
   if (q("#cutsee")) q("#cutsee").onclick = () => editPhoto(i);   // 사진 편집 창: 위 화면이 영상에서 보일 모습 그대로예요
 }
 
-// ===== 입체로 움직이기 (2026-12-15) =====
-// 사람은 앞으로, 배경은 뒤로: AI가 사진마다 '가깝고 먼 정도(깊이 지도)'를 재고, 영상에서는 그 값에 따라 점마다 조금씩 다르게 움직여요 — 그리기는 parallax.js · engine.js photo()
-//   AI 모델(Depth Anything V2 Small, Apache-2.0)을 처음 한 번 받아 이 휴대폰에 저장해 두고(Cache Storage), 워커(depth-worker.js)에서 돌려요. 사진은 휴대폰 밖으로 나가지 않아요.
-//   새로 저장하는 것(옛 코드·간편 버전은 모두 무시): S.dp(사진 움직임 = 입체로, 한 번도 안 골랐으면 없음) · S.dpFold(칸을 한 줄로 접었는지) — 만드는 중이었는지는 S가 아니라 localStorage scene-depth-job에 (12/15 재검토 P2-5)
-//     pm: 기록의 dp("on" | "off" — 사진 하나에서 따로 고른 것, 없으면 S.dp를 따라요) · 깊이 지도 dp:<id> { v:1, w, h, a(0~255, 클수록 가까움), mk(모델@크기), n(원래 사진 바이트 수 — 사진이 바뀌었는지 확인) }
-//   이 사진이 영상에서 어떻게 보이나 (위에서부터 먼저 맞는 것): 영상 → 그대로 · 인물만 켬 → 인물만 · dp "off" → 그대로 · (dp "on" 또는 S.dp) + 깊이 지도 있음 → 입체 · 나머지 → 그대로
-//   DEPTH_ON이 아니면 깊이 지도를 불러오지 않고 parallax.js도 안 불러와서 화면도 영상도 전과 똑같아요
-//   설계·문구(D-01~D-65): docs/식전영상-입체/UX-설계.md · 기술: 기술-검토.md · 기기 위험: 기기-호환-조사.md · 문구 목록: 사이트-문구.txt
-// 모델 파일: Hugging Face onnx-community/depth-anything-v2-small (Apache-2.0)의 그 판(commit)에 고정. Base·Large는 비상업 라이선스라 쓰면 안 돼요
-const DP_REV = "4472b7362082ad9968fee890ca0f1e5aca36b93d";
-const DP_HF = `https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/${DP_REV}/onnx/`;
-const DP_MODEL = {   // 고르기 (기술-검토.md 부록 B): WebGPU + shader-f16 → gpu, 나머지 → cpu
-  gpu: { url: DP_HF + "model_q4f16.onnx", mb: 19, dl: 23, bytes: 19126267, sha: "eca72971aea64216d767c70c534160de53b5435b588d362bac6dbd5a73f9bf1e", long: 518, mk: "q4f16" },     // 사진 긴 변 518로 재요. bytes·sha = 파일 크기·SHA-256 그대로(Hugging Face LFS oid, 깨진 파일 거르기 — 12/15 재검토 P2-4)
-  cpu: { url: DP_HF + "model_quantized.onnx", mb: 27, dl: 29, bytes: 27258801, sha: "fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d", long: 392, mk: "uint8" }  // WASM은 392 (518의 절반 시간, 손질 뒤 차이 작음)
-};   // mb = 저장되는 모델 크기 · dl = 처음 받는 크기(모델 + 계산 도구 onnxruntime, 12/15 크롬 실측 23.4MB · 29.1MB) — 받을지 정하는 글에는 dl
-const DP_CACHE = "scene-depth-models-v1";   // 저장해 두는 곳 이름 (depth-worker.js와 같아야 해요)
-const DP_EP_KEY = "scene-depth-ep";         // 이 기기의 길을 기억: "wasm" = 페이지가 한 번 다시 열렸거나 도중에 잇달아 두 번 멈춤 · "none" = WASM에서도 다시 열림(이 기기에서는 못 씀)
-const DP_EP_AT_KEY = "scene-depth-ep-at";   // 위 값을 정한 때(ms). 7일이 지나면 풀어요 · 'AI 모델 지우기'로도 풀려요 (12/15 QA — 전에는 영영 남았어요)
-const DP_FORCE_DAYS = 7;
-const DP_NOGPU_KEY = "scene-depth-nogpu";   // WebGPU로 재다가 안 돼서 WASM으로 넘어간 기기: 그때의 navigator.userAgent. 같은 브라우저(판)면 기한 없이 WASM · 브라우저가 바뀌면(업데이트) 다시 알아봐요 · 'AI 모델 지우기'로도 풀려요
-                                            //   (12/15 재검토 P2-1: 전에는 위 7일 값에 넣어서, WebGPU가 안 되는 기기가 7일마다 19MB를 받고 실패한 뒤 27MB를 다시 받았어요)
-const DP_WIPED_KEY = "scene-depth-wiped";   // "1" = 'AI 모델 지우기'로 지운 뒤 아직 다시 받지 않음 → '처음 한 번만 … 받아요' 대신 '… 다시 받아요' (12/15 2차 UX 결정 3)
-const DP_RUN_KEY = "scene-depth-run";       // 입체로 만드는 중 표시 { ep, pid, t, hid } — AI를 여는(init)·재는(run) 동안만 쓰고 끝나면 지워요. 페이지가 열릴 때 남아 있고 아래 잠금이 풀려 있으면 탭이 죽은 것 (기기-호환-조사.md 7절 8)
-const DP_LOCK = "scene-depth-run";          // Web Locks 이름: 재는 동안 이 탭이 잡고 있어요 → 다른 탭(창)이 열릴 때 '살아 있는 탭'으로 봐요 (12/15 QA)
-const DP_JOB_KEY = "scene-depth-job";       // 입체로 만드는 줄이 도는 중 { t, tab } — 줄이 시작할 때 쓰고 끝나면 지워요. 같은 이름의 Web Lock도 줄이 도는 내내(받는 중·장 사이 포함) 잡아요
-                                            //   페이지가 열릴 때 이 표시가 있는데 그 잠금을 아무도 안 잡고 있으면 '도중에 멈췄어요' (12/15 재검토 P2-5: 전에는 S.dpRun이라 다른 탭의 저장이 덮어쓰거나 지웠어요)
-let DP_TAB = "";                            // 이 탭 (다른 탭의 줄 표시를 지우지 않게, 처음 줄을 시작할 때 정해요)
-const DP_IOS_GPU = true;   // 아이폰도 WebGPU가 되면 빠른 길로 (결정 5). 실기기에서 페이지가 다시 열리면 false로 바꿔 아이폰은 처음부터 가벼운 WASM 길로 (기기-호환-조사.md 위험 1)
-const DP_SAFE = "사진은 휴대폰 밖으로 나가지 않아요.";
-const DP_PV_AMP = 1;       // 칸 미리 보기의 움직임 양 (영상과 같은 1배)
-let DP_EP = "";            // 이 기기에서 AI를 돌릴 길: "webgpu" | "wasm" | "none"(못 씀)
-let DP_READY = null;       // 길·저장된 모델을 알아보는 중 (시작 화면을 오래 막지 않게 따로 돌아요)
-let DP_WHY = "";           // none인 까닭: "browser"(WebAssembly·WebGL 없음) | "crash"(만들다 페이지가 두 번 다시 열림)
-let DP_SAVED = null;       // 저장된 모델 { gpu, cpu } (모르면 null)
-let DP_GONE = "";          // AI 모델 칸: 방금 지웠으면 "ok", 못 지웠으면 "fail"
-let DP_WIPED = false;      // 'AI 모델 지우기' 뒤 아직 다시 받지 않음 (DP_WIPED_KEY)
-let dpWorker = null, dpWorkerKind = "", DP_SEQ = 0;
-let DP = null;             // 지금 도는 줄 { kind, pid(지금 사진), phase, a, b, done, secs, skip, failed, stop, hid, back, wake, inflight, rej }
-let DP_END = null;         // 마지막 줄이 끝난 모습 { why: "done"|"cancel"|"dog"|"make"|"left"|"dl"|"init"|"crash"|"crash2"|"lost"|"space", done, failed }
-const DP_STOPS = ["dl", "init", "cancel", "dog", "make", "left", "crash", "lost", "space"];   // 남은 사진이 있으면 '멈췄어요' 칸을 보이는 끝 (lost = 그래픽 칩을 잃음·한 장이 안 끝남 잇달아 두 번, space = 저장 공간 부족 — 12/15)
-let DP_FAILS = {};         // 사진 id → 못 만든 횟수 (이 화면을 연 동안). 두 번이면 그 사진은 그대로 둬요
-let DP_OPEN = false;       // 접힌 칸을 눌러 펼쳤는지
-let DP_BAND = "";          // 다른 단계 위쪽 띠: "done" = 다 됨을 한 번만
-let DP_THEN_MAKE = false;  // 5단계 '다 되면 만들기'
-let DP_THEN_OFF = false;   // 5단계를 떠나서 '다 되면 만들기'를 취소했음 → 다음 화면 위쪽에 한 줄 (한 번만)
-const dpThenOffHtml = () => { if (!DP_THEN_OFF) return ""; DP_THEN_OFF = false; return `<p class="dp-note off" role="status">'다 되면 만들기'는 취소했어요. 5단계에서 다시 고를 수 있어요.</p>`; };
-let DP_WAKE = null;        // '다 되면 만들기'로 넘겨줄 화면 꺼짐 방지
-let DP_LOOK = null;        // 사진 하나에서 '인물만'을 눌렀는데 아직 오려 낸 것이 없을 때 { pid }
-let DP_ASK = "";           // 5단계 물음: "s5" 처음 켤 때(D-63) · "make" 만드는 중에 만들기(D-64) · "wait" 다 되면 만들기를 고름
-let DP_LAST = null;        // 마지막 결과 (시험·?debug용)
-let DP_EX = null;          // 예시 사진 { img, w, h, depth }
-let DP_LOSTS = 0;          // 그래픽 칩을 잃거나(device lost) 한 장이 끝나지 않은 일이 잇달아 난 횟수 — 처음엔 저절로 한 번 더, 두 번째면 멈춰요 (12/15 QA). 한 장이 되거나 새 줄(이어서 만들기 등)이면 0 (12/15 재검토 P1)
-let DP_IDLE = 0;           // 줄이 끝난 뒤 쉬는 워커를 닫을 시계
-let DP_SIMS = new Set();   // 시험용(?debug) 한 번만 쓰는 흉내(lostonce 등)를 이미 썼는지
-const DPPV = new Map();    // 칸 미리 보기용 내 사진 (긴 변 720, 최근 4장) pid → { img, w, h, depth }
-const dpModel = () => (DP_EP === "webgpu" ? DP_MODEL.gpu : DP_MODEL.cpu);
-const dpHave = () => !!(DP_SAVED && DP_SAVED[DP_EP === "webgpu" ? "gpu" : "cpu"]);   // 지금 길의 모델이 저장돼 있는지
-// 이 사진을 입체로 보여 주고 싶은지 · 지금 입체로 보이는지 · 깊이 지도를 만들어야 하는지
-const dpWant = p => DEPTH_ON && !!p && !p.vid && !cutOn(p) && p.dp !== "off" && (p.dp === "on" || S.dp === true);
-const dpEff = p => dpWant(p) && !!p.dmap;
-const dpNeed = p => dpWant(p) && !p.dmap && (DP_FAILS[p.id] || 0) < 2;
-// engine.js가 그릴 때 보는 값(it.dpOn)을 그 사진에 붙여요: 늘 지금 상태로 계산해서, 켜고 끄면 다시 풀지 않아도 바로 바뀌어요
-function dpBind(p){ if (p && !Object.getOwnPropertyDescriptor(p, "dpOn")) Object.defineProperty(p, "dpOn", { get(){ return dpEff(this); }, enumerable: false, configurable: true }); return p; }
-// 세기: 사진(영상 뺌) · 인물만 · 따로 '그대로' · 영상 · 다 됨(깊이 지도 있음) · 지금 입체로 보임 — all = 입체로 만들 수 있는 사진
-//   need = 지금 입체로 보여 주고 싶은데 지도가 없는 사진 (= PH.filter(dpNeed), '이어서 만들기'가 할 수) · todo = 사진 움직임을 '입체로'로 켜면 만들 사진 (S.dp와 상관없이)
-//   (12/15 코드 검토 P1-1: 전에는 need가 S.dp를 안 봐서, '그대로'인데도 '멈췄어요 · n장 남음'이 보이고 '이어서 만들기'가 몰래 '입체로'로 켰어요)
-function dpCounts(){
-  const c = { photos: 0, cut: 0, off: 0, vid: 0, done: 0, need: 0, todo: 0, on: 0 };
-  for (const p of PH) {
-    if (p.vid) { c.vid++; continue; }
-    c.photos++;
-    if (cutOn(p)) { c.cut++; continue; }
-    if (p.dp === "off") { c.off++; continue; }
-    if (p.dmap) c.done++;
-    else if ((DP_FAILS[p.id] || 0) < 2) { c.todo++; if (dpWant(p)) c.need++; }
-    if (dpEff(p)) c.on++;
-  }
-  c.all = c.photos - c.cut - c.off;
-  return c;
-}
-// "인물만 오려 낸 1장 · 따로 고른 1장 · 영상 1개는 그대로 둬요." (없으면 "")
-function dpSkipTxt(c, now){
-  const a = [];
-  if (c.cut) a.push(`인물만 오려 낸 ${c.cut}장`);
-  if (c.off) a.push(`따로 고른 ${c.off}장`);
-  if (c.vid) a.push(`영상 ${c.vid}개`);
-  if (!a.length) return "";
-  return a.join(" · ") + (/개$/.test(a[a.length - 1]) ? "는" : "은") + (now ? " 그대로예요." : " 그대로 둬요.");
-}
-// 시간 어림 (기술-검토.md: WebGPU 맥 0.2~0.7초·폰 1~3초(추정), WASM 맥 1.1~2.9초·폰 3~10초(추정), 처음 준비 2~6초)
-const dpPer0 = () => (DP_EP === "webgpu" ? (Movie.MOBILE ? 2 : .6) : (Movie.MOBILE ? 6 : 1.5));
-const dpPer = r => { const s = r && r.secs.slice(-5); return s && s.length >= 2 ? s.reduce((a, b) => a + b, 0) / s.length : dpPer0(); };   // 두 장이 끝나면 실제 속도로
-const dpBoot = () => (Movie.MOBILE ? 8 : 4);
-const dpSlow = () => DP_EP === "wasm" && Movie.MOBILE;
-const dpTime = s => (s < 50 ? `${Math.max(10, Math.round(s / 10) * 10)}초` : `${Math.max(1, Math.round(s / 60))}분`);
-const dpMB = b => (b / 1e6).toFixed(b < 9.95e6 ? 1 : 0);
-const dpModelObj = () => (DP_READY ? "AI 모델을" : `AI 모델 약 ${dpModel().dl}MB를`);   // 받을 크기: 길을 알아보는 동안은 숫자 없이 (12/15 QA — 27MB라고 했다가 19MB로 바뀌어 보였어요)
-const dpAfter = () => (dpHave() ? "" : "AI 모델을 받은 뒤 ");   // 걸리는 시간 어림에는 받는 시간이 없어요 → 받을 게 있으면 그렇다고 (12/16 기기 시험 P2-2: '약 20초'라고 했는데 Slow 4G에서 178초)
-const dpFirst = () => (dpHave() ? "" : DP_WIPED ? `${dpModelObj()} 다시 받아요(와이파이 추천). ` : `처음 한 번만 ${dpModelObj()} 받아요(와이파이 추천). `);   // D-07 앞 문장 · 'AI 모델 지우기' 뒤에는 '다시 받아요' (12/15 2차 UX 결정 3)
-const dpBadge = () => `<span class="dp">${IC.cube}입체</span>`;
-
-// ----- 시작할 때 한 번 (DEPTH_ON일 때만): parallax.js · 기기 길 · 저장된 모델 · 지난번에 탭이 죽었는지 · 주인 없는 깊이 지도 -----
-async function dpInit(){
-  document.body.classList.add("dp-on");   // 새 모양(app.css의 .dp-on …)은 이 표시가 있을 때만
-  await new Promise(res => { const s = document.createElement("script"); s.src = "parallax.js"; s.onload = s.onerror = () => res(); document.head.appendChild(s); setTimeout(res, 8000); });
-  if (typeof Parallax !== "undefined" && DEBUG && QS.has("nogl")) Parallax.off = true;   // 시험용: WebGL이 없는 브라우저 흉내
-  let m = null, job = null;
-  try { job = localStorage.getItem(DP_JOB_KEY); DP_WIPED = localStorage.getItem(DP_WIPED_KEY) === "1"; m = JSON.parse(localStorage.getItem(DP_RUN_KEY) || "null"); } catch (e) {}
-  // 다른 탭(창)이 지금 입체로 만드는 중이면 그 탭의 표시예요: 죽은 것으로 보지도, 지우지도 않아요 (12/15 QA: 탭을 하나 더 열면 '페이지가 다시 열림'으로 봤어요)
-  //   그 탭은 재는 동안 Web Lock(DP_LOCK)을, 줄이 도는 내내 DP_JOB_KEY 잠금을 잡고 있어요. 탭이 죽으면 잠금은 저절로 풀려요. Web Locks가 없는 브라우저는 전처럼
-  let live = false, jobLive = false;
-  if ((m || job) && navigator.locks && navigator.locks.query) { try { const q = await navigator.locks.query(), held = (q.held || []).map(l => l.name); live = held.includes(DP_LOCK); jobLive = held.includes(DP_JOB_KEY); } catch (e) {} }
-  if (m && !live) {
-    try { localStorage.removeItem(DP_RUN_KEY); } catch (e) {}
-    if (Date.now() - (m.t || 0) < 6 * 3600e3) {
-      if (m.hid) DP_END = { why: "left" };   // 화면이 꺼진(다른 앱에 간) 사이에 닫힘 → 탭이 죽은 것으로 보지 않아요
-      else {   // 사진을 재는 도중에 페이지가 다시 열림 = 탭이 죽었어요 → 이 기기는 가벼운 길로, 거기서도 죽었으면 못 씀 (저절로 이어 가지 않아요, 7일 뒤 풀려요)
-        dpForce(m.ep === "wasm" ? "none" : "wasm");
-        DP_END = { why: m.ep === "wasm" ? "crash2" : "crash" };
-        DP_OPEN = true;   // 접어 둔 칸이어도 이번 한 번은 펼쳐서 왜 멈췄는지·다음엔 어떻게 하는지 보여요 ('접기'로 다시 접혀요)
-      }
-    }
-  }
-  if (!jobLive) {   // 줄이 돌던 탭이 닫혔어요(새로고침 포함) → '도중에 멈췄어요'. 다른 탭이 지금 돌리는 줄이면 그대로 둬요 (12/15 재검토 P2-5)
-    if (!DP_END && (job || S.dpRun)) DP_END = { why: "left" };
-    if (job) try { localStorage.removeItem(DP_JOB_KEY); } catch (e) {}
-  }
-  if (S.dpRun) { delete S.dpRun; save(); }   // 예전 표시(12/15 오전까지는 S에 두었어요)는 지워요
-  // 이 기기의 길(WebGPU 확인은 느린 기기에서 2초 넘게 걸리기도 해요)과 저장된 모델: 0.3초까지만 기다리고, 늦으면 알게 된 뒤 화면을 고쳐 그려요
-  let late = false;
-  DP_READY = Promise.all([dpProbe(), dpSavedCheck()]).then(([ep, sv]) => {
-    DP_EP = ep; DP_SAVED = sv; DP_READY = null;
-    if (late) { if (S.step === 2 && !ADDING && !MOVING) stepPhotos(); else if (S.step === 5) dpS5Draw(); }
-  });
-  await Promise.race([DP_READY, new Promise(r => setTimeout(r, 300))]);
-  late = true;
-  PH.forEach(p => { if (p.dmap) dpBind(p); });
-  // 간편 버전·옛 코드에서 뺀 사진의 깊이 지도를 지워요. 사진 순서(order)를 못 읽었으면(저장소 오류) 건너뛰어요 — 모든 지도를 주인 없는 것으로 볼 수 있어요 (12/15 코드 검토 P2-6)
-  if (ORDER_OK) try { const ids = new Set(PH.map(p => p.id)); for (const k of await DB.keys()) if (typeof k === "string" && k.startsWith("dp:") && !ids.has(k.slice(3))) DB.del(k); } catch (e) {}
-  document.addEventListener("visibilitychange", dpVis);
-  window.addEventListener("resize", () => { if (S.step === 2) dpFitTools(); });   // 화면을 돌리거나 주소창이 접힐 때 사진 도구 칸 높이 다시 (P1-1)
-  window.addEventListener("pagehide", () => { if (DP && DP.pid) dpUnmark(); });   // 새로고침·다른 주소로 이동은 탭이 죽은 게 아니에요
-  app.addEventListener("click", e => {   // 다른 단계 띠(A10): 2단계 그 칸 · 5단계 미리 보기
-    const t = e.target.closest && e.target.closest("[data-dpgo]"); if (!t) return;
-    const k = +t.dataset.dpgo;
-    if (k === 2) DP_OPEN = true;
-    if (k === 5) { DP_BAND = ""; dpSeeAt(null); if (S.step === 5) { preview(); return; } }
-    if (k === S.step) { if (k === 2) stepPhotos(); return; }
-    jump(k);
-  });
-  if (DEBUG) console.log("depth", JSON.stringify({ init: DP_EP, why: DP_WHY, saved: DP_SAVED, end: DP_END && DP_END.why, gl: typeof Parallax !== "undefined" ? Parallax.stats() : null }));
-}
-// 이 기기에서 AI를 어느 길로 돌릴지 (기기-호환-조사.md 7절)
-// 기억해 둔 길 ("wasm" | "none" — 페이지가 다시 열림 · 도중에 잇달아 두 번 멈춤): 정한 지 7일이 지났으면 풀어요. 시각이 없는 예전 값은 지금부터 7일 (12/15 코드 검토 P2-3)
-function dpForce(v){ try { localStorage.setItem(DP_EP_KEY, v); localStorage.setItem(DP_EP_AT_KEY, String(Date.now())); } catch (e) {} }
-function dpUnforce(){ try { localStorage.removeItem(DP_EP_KEY); localStorage.removeItem(DP_EP_AT_KEY); } catch (e) {} }
-function dpForced(){
-  let v = "", at = 0;
-  try { v = localStorage.getItem(DP_EP_KEY) || ""; at = +localStorage.getItem(DP_EP_AT_KEY) || 0; } catch (e) { return ""; }
-  if (!v) return "";
-  if (!at) { dpForce(v); return v; }
-  if (Date.now() - at > DP_FORCE_DAYS * 864e5) { dpUnforce(); return ""; }
-  return v;
-}
-// WebGPU가 안 된 기기(fellBack): 같은 브라우저(userAgent)면 기한 없이 WASM · 브라우저가 바뀌었으면 지우고 다시 알아봐요 (12/15 재검토 P2-1)
-function dpNoGpu(){
-  let ua = null; try { ua = localStorage.getItem(DP_NOGPU_KEY); } catch (e) { return false; }
-  if (ua == null) return false;
-  if (ua === navigator.userAgent) return true;
-  try { localStorage.removeItem(DP_NOGPU_KEY); } catch (e) {}
-  return false;
-}
-async function dpProbe(){
-  const forced = dpForced();
-  if (forced === "none") { DP_WHY = "crash"; return "none"; }
-  if (typeof WebAssembly !== "object" || typeof Worker === "undefined" || typeof Parallax === "undefined" || Parallax.off || !Parallax.supported()) { DP_WHY = "browser"; return "none"; }   // WebGL이 없으면 만들어도 못 움직여요
-  if (forced === "wasm" || dpNoGpu() || (DEBUG && QS.has("dpcpu")) || (Movie.IOS && !DP_IOS_GPU)) return "wasm";
-  try {
-    if (navigator.gpu) {
-      const ad = await Promise.race([navigator.gpu.requestAdapter(), new Promise(r => setTimeout(() => r(null), 2500))]);
-      if (ad && ad.features && ad.features.has("shader-f16")) {
-        let vendor = ""; try { vendor = (ad.info && ad.info.vendor) || ""; } catch (e) {}
-        if (!/img-tec|imagination/i.test(vendor)) return "webgpu";   // PowerVR 칩은 q4f16이 아주 느린 일이 알려져 있어요 (onnxruntime #33970)
-      }
-    }
-  } catch (e) {}
-  return "wasm";
-}
-async function dpSavedCheck(){
-  try {
-    if (!(await caches.has(DP_CACHE))) return { gpu: false, cpu: false };
-    const c = await caches.open(DP_CACHE);
-    const v = { gpu: !!(await c.match(DP_MODEL.gpu.url)), cpu: !!(await c.match(DP_MODEL.cpu.url)) };
-    if (DP_WIPED && (v.gpu || v.cpu)) { DP_WIPED = false; try { localStorage.removeItem(DP_WIPED_KEY); } catch (e) {} }   // 지운 뒤 다시 받았어요 (결정 3)
-    return v;
-  } catch (e) { return null; }
-}
-// 사진 기록을 불러올 때 깊이 지도도 (restore). 사진이 바뀌었으면(간편 버전에서 바꾼 경우) 버려요
-async function dpLoad(item){
-  const k = await DB.get("dp:" + item.id);
-  if (!k || !k.w || !k.h || !k.a) return;
-  if (k.n && item.bytes && k.n !== item.bytes.byteLength) { DB.del("dp:" + item.id); return; }
-  const a = await bytesOf(k.a);
-  if (a && a.byteLength === k.w * k.h) { item.dmap = { w: k.w, h: k.h, a: new Uint8Array(a), mk: k.mk || "" }; dpBind(item); }
-}
-// 사진을 빼거나 바꿀 때: 깊이 지도는 그 사진에만 맞아요 (사진 하나에서 고른 것(pm.dp)은 그대로)
-function dpForget(p){
-  if (!p) return;
-  const v = DPPV.get(p.id); if (v && typeof Parallax !== "undefined") Parallax.free(v);
-  DPPV.delete(p.id);
-  p.dmap = null; delete DP_FAILS[p.id];
-  DB.del("dp:" + p.id);
-}
-function dpMark(pid, hid){ try { localStorage.setItem(DP_RUN_KEY, JSON.stringify({ ep: DP_EP, pid, t: Date.now(), hid: !!hid })); } catch (e) {} }
-function dpUnmark(){ try { localStorage.removeItem(DP_RUN_KEY); } catch (e) {} }
-// Web Lock (shared)을 잡고 놓아요: 다른 탭이 열릴 때 navigator.locks.query()로 '살아 있는 탭'인지 알아요. 탭이 죽으면 브라우저가 풀어요
-function dpHold(name){
-  if (!(navigator.locks && navigator.locks.request)) return null;
-  const lk = { rel: null, off: false };
-  navigator.locks.request(name, { mode: "shared" }, () => (lk.off ? null : new Promise(res => { lk.rel = res; }))).catch(() => {});
-  return lk;
-}
-function dpFree(lk){ if (!lk) return; lk.off = true; if (lk.rel) lk.rel(); }
-let DP_LK = null;   // 재는 동안 잡는 잠금 (DP_LOCK)
-function dpLockOn(){ if (!DP_LK) DP_LK = dpHold(DP_LOCK); }
-function dpLockOff(){ const lk = DP_LK; DP_LK = null; dpFree(lk); }
-// 줄이 도는 내내: 표시(DP_JOB_KEY) + 같은 이름의 잠금 (12/15 재검토 P2-5). 끝낼 때는 이 탭이 쓴 표시만 지워요
-function dpJobOn(r){
-  if (!DP_TAB) DP_TAB = Math.random().toString(36).slice(2, 8);
-  try { localStorage.setItem(DP_JOB_KEY, JSON.stringify({ t: Date.now(), tab: DP_TAB })); } catch (e) {}
-  r.jlk = dpHold(DP_JOB_KEY);
-}
-function dpJobOff(r){
-  dpFree(r.jlk); r.jlk = null;
-  try { const j = JSON.parse(localStorage.getItem(DP_JOB_KEY) || "null"); if (!j || j.tab === DP_TAB) localStorage.removeItem(DP_JOB_KEY); } catch (e) {}
-}
-// 표시는 AI를 여는(init)·재는(run) 동안만 (받는 중·사진을 푸는 중·쉬는 중은 아니에요, 12/15 QA)
-function dpMarkOn(r){ if (r.marked || !r.pid) return; r.marked = true; dpMark(r.pid, r.hid); dpLockOn(); }
-function dpMarkOff(r){ if (r) r.marked = false; dpUnmark(); dpLockOff(); }
-function dpVis(){
-  const r = DP; if (!r) return;
-  if (document.visibilityState === "hidden") { r.hid = true; if (r.marked) dpMark(r.pid, true); }   // 화면이 꺼진 사이에 탭이 닫히면 죽은 것으로 보지 않아요
-  else { if (r.hid) { r.hid = false; r.back = Date.now(); if (r.marked) dpMark(r.pid); } dpWakeOn(r); dpTick(); setTimeout(dpTick, 8200); }
-}
-function dpWakeOn(r){
-  if (!navigator.wakeLock || !r || (r.wake && !r.wake.released)) return;
-  navigator.wakeLock.request("screen").then(w => { if (DP === r) r.wake = w; else if (DP_WAKE !== w) w.release().catch(() => {}); }, () => {});
-}
-const dpWakeTake = () => { const w = DP_WAKE; DP_WAKE = null; return w; };   // makeIt이 가져가요 ('다 되면 만들기')
-
-// ----- 워커 -----
-function dpWorkerGet(){
-  const kind = DP_EP === "webgpu" ? "gpu" : "cpu";
-  if (dpWorker && dpWorkerKind !== kind) { try { dpWorker.terminate(); } catch (e) {} dpWorker = null; }
-  if (!dpWorker) { dpWorker = new Worker(kind === "cpu" ? "depth-worker.js?cpu" : "depth-worker.js"); dpWorkerKind = kind; }
-  return dpWorker;
-}
-// 영상을 만들기 전에 · 오려 내기를 시작하기 전에: 쉬고 있는 워커는 닫아서 메모리를 비워요 (force: 지금 길이 바뀌었을 때)
-function dpRest(force){ if (dpWorker && (force || !(DP && DP.pid))) { try { dpWorker.terminate(); } catch (e) {} dpWorker = null; } }
-// 시험용(?debug): dpsim=run@3 → 3번 사진은 재기 실패 · hang@1 → 1번은 답 없음 · gpufail · initfail · lost(그래픽 칩을 잃음) · stall(재기가 끝나지 않음)
-//   · dlstall(받기가 멈춤) · cachebad(저장해 둔 모델로 열기 실패 한 번) · slowrun(재기가 12초, 첫 사진 셰이더 흉내) (@가 없으면 모든 사진). 이름 끝에 once(lostonce · stallonce)를 붙이면 이 페이지에서 한 번만
-//   멈춤 감시 시간: dpstall(둘째 장부터) · dpstall1(워커의 첫 사진) · dpdlwait · dpdog · dpidle (초)
-function dpSim(p){
-  if (!DEBUG || !QS.get("dpsim")) return "";
-  const n = PH.indexOf(p) + 1;
-  for (const part of QS.get("dpsim").split(",")) {
-    const [w, at] = part.split("@"); if (at && +at !== n) continue;
-    if (!/once$/.test(w)) return w;
-    if (DP_SIMS.has(w)) continue;
-    DP_SIMS.add(w); return w.replace(/once$/, "");
-  }
-  return "";
-}
-// 멈춤 감시 시간 (?debug&키=초로 짧게): 화면이 켜져 있는 시간만 세요
-const dpSecs = (k, d) => (DEBUG && +QS.get(k) > 0 ? +QS.get(k) : d);
-function dpRun(r, rgba, w, h, M, p){
-  const id = "d" + (++DP_SEQ);
-  return new Promise((res, rej) => {
-    let wk, vis = 0, tick = 0;
-    const end = () => clearInterval(tick);
-    try { wk = dpWorkerGet(); } catch (err) { err.phase = "load"; rej(err); return; }
-    const kill = () => { try { wk.terminate(); } catch (_) {} if (dpWorker === wk) dpWorker = null; };
-    const fail = (e, o) => { end(); kill(); rej(Object.assign(e, o)); };
-    r.rej = e => { end(); rej(e); };
-    r.ep = "";
-    // 멈춤 감시 (화면이 꺼진 시간은 세지 않아요):
-    //   받는 중(dl)·워커를 여는 중(prep)에 25초 넘게 한 바이트도 안 오면 → '인터넷 연결을 확인하고 다시 받기' (12/15 QA)
-    //   재는 중(run) 한 장이 그래픽 칩 max(30초, 지금까지 한 장 시간(중앙값)의 8배) · WASM max(120초, 8배) 넘게 안 끝나면 → 워커를 새로 열어 그 사진부터 다시 (12/15 QA P1)
-    //     세션의 첫 재기는 그래픽 칩 90초 · WASM 240초부터 (처음 재면서 셰이더를 만들어요. Pixel 10 같은 기기는 q4가 80배 느려요 — 기술-검토)
-    //     다시 연 워커 · 쉬다 닫혀 새로 연 워커 · WASM으로 바꾼 세션의 첫 재기도 같아요 — 워커가 run 단계에 fresh로 알려요 (12/15 재검토 P1)
-    //     재는 중에는 이 감시만 봐요 (3분 감시가 먼저 끊으면 WASM 첫 사진 240초가 소용없어요)
-    //   그 밖에(AI 여는 중) 3분 넘게 소식이 없으면 그만둬요
-    const LIMIT = dpSecs("dpdog", 180), DLWAIT = dpSecs("dpdlwait", 25);
-    let first = true;   // 이 세션(워커가 열어 둔 모델)의 첫 재기인지 — run 단계 알림의 fresh (모르면 첫 재기로 보고 오래 기다려요)
-    const stallAt = () => {
-      const s = r.secs.slice().sort((a, b) => a - b), med = s.length ? s[s.length >> 1] : 0, gpu = r.ep === "webgpu";
-      return Math.max(first ? dpSecs("dpstall1", gpu ? 90 : 240) : dpSecs("dpstall", gpu ? 30 : 120), 8 * med);
-    };
-    tick = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      vis++;
-      if (r.phase === "dl") { if (vis >= DLWAIT) fail(new Error(`${vis}초 동안 받은 것이 없어요`), { phase: "dl" }); }   // 받는 중은 이 감시만 (조금씩이라도 오면 계속)
-      else if (r.phase === "run") { if (vis >= stallAt()) fail(new Error(`한 장이 ${vis}초 넘게 끝나지 않았어요`), { phase: "run", stall: true }); }   // 재는 중도 이 감시만
-      else if (r.phase === "prep" && vis >= DLWAIT) fail(new Error(`${vis}초 동안 워커가 답이 없어요`), { phase: "dl" });   // 워커를 여는 중 = 계산 도구를 받는 중
-      else if (vis >= LIMIT) fail(new Error("너무 오래 걸려요"), { phase: r.phase, dog: true });
-    }, 1000);
-    wk.onmessage = ev => {
-      const d = ev.data;
-      if (d.type === "lost" && DP !== r) { kill(); return; }   // 줄이 끝난 뒤(쉬는 사이) 그래픽 칩을 잃은 워커는 조용히 닫아요 → 다음 줄은 새 워커로 (멈춘 횟수로 세지 않아요)
-      if (DP !== r || d.id !== id) return;
-      if (d.type === "step") {
-        if (d.phase === "dl" && r.phase !== "dl") r.dlt = { t: performance.now(), a: d.a || 0 };   // 받기 빠르기를 재기 시작 (남은 시간)
-        r.phase = d.phase; r.a = d.a || 0; r.b = d.b || 0; if (d.ep) r.ep = d.ep; if (d.phase === "run") first = d.fresh !== false; vis = 0;
-        if (d.phase === "init" || d.phase === "run") dpMarkOn(r); else if (d.phase === "dl" && r.marked) dpMarkOff(r);   // 받는 중에 탭이 닫혀도 '죽은 것'이 아니에요
-        dpTick(); return;
-      }
-      if (d.type === "lost") { fail(new Error(d.text || "그래픽 칩을 잃었어요"), { phase: r.phase, lost: true }); return; }   // 이 워커의 WebGPU는 다시 살아나지 않아요 → 새 워커로
-      end();
-      if (d.type === "done") { res(d); return; }
-      const err = new Error(d.text || "fail"); err.phase = d.phase;
-      if (d.phase !== "run") kill();   // 받기·준비에서 못 했으면 워커를 새로 (메모리도 비워요)
-      rej(err);
-    };
-    wk.onerror = ev => { end(); kill(); const err = new Error((ev && ev.message) || "worker"); err.phase = "load"; rej(err); };
-    const bad = DEBUG && QS.get("dpdl") === "bad";   // 시험용: 없는 주소 → 받기 실패
-    const model = bad ? { ...M, url: M.url.replace(/\.onnx$/, "-x.onnx") } : M;
-    wk.postMessage({ type: "run", id, rgba, w, h, model, engine: M === DP_MODEL.gpu ? "auto" : "cpu", fallback: M === DP_MODEL.gpu ? (bad ? model : DP_MODEL.cpu) : undefined, sim: dpSim(p) }, [rgba.buffer]);
-  });
-}
-const dpQuit = () => { const c = new Error("cancel"); c.cancel = true; return c; };
-// 사진 한 장 → 깊이 지도 (dp:에 먼저 저장하고 나서 사진에 붙여요)
-async function dpMake(r, p){
-  const bytes = p.bytes, M = dpModel(), t0 = performance.now();
-  let fin; r.inflight = new Promise(z => { fin = z; });
-  r.pid = p.id; r.phase = "prep"; r.a = r.b = 0;
-  dpNow(); dpTick();   // 탭이 죽었는지 보는 표시는 AI를 열거나 잴 때부터 (dpRun)
-  cutRest();   // 쉬고 있는 오려 내기 워커는 닫아요 (두 AI가 같이 메모리에 있지 않게)
-  try {
-    const img = await Movie.decodePhoto(p);
-    if (r.stop) { if (img.close) img.close(); throw dpQuit(); }
-    const k = M.long / Math.max(img.width, img.height);
-    const w = Math.max(14, Math.round(img.width * k / 14) * 14), h = Math.max(14, Math.round(img.height * k / 14) * 14);
-    const c = document.createElement("canvas"); c.width = w; c.height = h;
-    const x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, w, h);
-    if (img.close) img.close();
-    const rgba = x.getImageData(0, 0, w, h).data; c.width = c.height = 0;
-    const d = await dpRun(r, rgba, w, h, M, p);
-    if (r.stop) throw dpQuit();
-    if (!PH.includes(p) || p.bytes !== bytes || p.vid) return { ok: false, why: "gone" };   // 그사이 사진을 빼거나 바꿨으면 버려요
-    const a = d.depth instanceof Uint8Array ? d.depth : new Uint8Array(d.depth);
-    if (a.length !== d.w * d.h) throw Object.assign(new Error("깊이 지도 크기가 달라요"), { phase: "run" });
-    const mk = `${d.info.fellBack || M === DP_MODEL.cpu ? "uint8" : "q4f16"}@${Math.max(d.w, d.h)}`;
-    const saved = DEBUG && QS.get("dpsave") === "fail" ? false : await DB.set("dp:" + p.id, { v: 1, w: d.w, h: d.h, a: a.buffer, mk, n: bytes.byteLength });   // 시험용 dpsave=fail: 저장 공간 부족 흉내
-    if (!PH.includes(p) || p.bytes !== bytes) { DB.del("dp:" + p.id); return { ok: false, why: "gone" }; }
-    if (d.info.fellBack && DP_EP === "webgpu") { DP_EP = "wasm"; try { localStorage.setItem(DP_NOGPU_KEY, navigator.userAgent); } catch (e) {} dpRest(true); }   // WebGPU가 안 되는 기기: 다음 장부터 가벼운 길로. 기한 없이 — 브라우저가 바뀌면 다시 알아봐요 (12/15 재검토 P2-1)
-    if (!d.info.cached && !d.info.reused) dpSavedCheck().then(v => { if (v) DP_SAVED = v; });
-    if (!saved) return { ok: false, why: "space", info: d.info };   // 저장하지 못한 지도는 붙이지 않아요: 지금 보이는 것 = 새로고침해도 남는 것 (12/15 코드 검토 P2-2)
-    p.dmap = { w: d.w, h: d.h, a, mk }; dpBind(p);
-    const sec = Math.max(.05, (performance.now() - t0) / 1000 - (d.info.dlSec || 0) - (d.info.initSec || 0));
-    return { ok: true, info: d.info, saved, sec };
-  } finally { dpMarkOff(r); r.pid = ""; r.rej = null; fin(); }
-}
-// 지금 재는 사진이 끝날 때까지 (오려 내기가 끼어들 때)
-const dpPhotoDone = () => (DP && DP.pid && DP.inflight ? DP.inflight : Promise.resolve());
-
-// ----- 줄: 넣어 둔 사진(r.q)을 사진 순서대로 한 장씩 (12/15 코드 검토 P1-1: 한 가지 모델) -----
-//   kind "all" = 처음 칸의 '사진 N장 전부 입체로' · 5단계 '시작하기' — 이 둘만 사진 움직임을 '입체로'로 켜요(S.dp = true)
-//        "more" = 이어서 만들기 · 다시 받기 · 다시 해 보기 · n장 입체로 만들기 (S.dp는 그대로) · "auto" = 새로 넣은 사진 · "one" = 사진 하나에서 (그 사진만)
-//   넣는 사진 = PH.filter(dpNeed) — 지금 입체로 보여 주고 싶은데 지도가 없는 사진. 도는 중에 넣으면(새 사진·사진 하나에서 '입체로') 그 줄 끝에 붙어요
-//   도는 동안 사진 움직임을 '그대로'로 바꿔도 줄은 멈추거나 다시 세지 않아요. 숫자(dpNums)는 넣어 둔 사진 중 아직 목록에 있는 것
-async function dpStart(kind = "more", only){
-  if (!DEPTH_ON) return;
-  if (DP_READY) await DP_READY;   // 시작하자마자 누르면 길을 알아본 뒤에
-  if (DP_EP === "none") return;
-  if (kind === "all" && S.dp !== true) { S.dp = true; save(); }
-  const list = only ? [only].filter(dpNeed) : PH.filter(dpNeed);
-  if (DP) { dpAdd(list); return; }   // 이미 도는 줄이 있으면 그 끝에
-  if (!list.length) { DP_END = null; dpRefresh(); return; }
-  clearTimeout(DP_IDLE);
-  const r = { kind, q: new Set(list.map(p => p.id)), pid: "", phase: "", a: 0, b: 0, done: 0, secs: [], skip: new Set(), failed: [], stop: "", hid: false, back: 0, again: 0, wake: null, inflight: null, rej: null, marked: false, ep: "", hic: 0, lighter: false, jlk: null };
-  DP = r; r.left = () => dpNums(r).left;
-  DP_END = null; DP_BAND = ""; DP_LOSTS = 0; dpJobOn(r);   // 새 줄(이어서 만들기 포함)은 잇달아 멈춘 횟수를 처음부터 (12/15 재검토 P1) · 줄 표시는 S가 아니라 따로 (P2-5)
-  dpWakeOn(r);   // 누른 바로 그 순간에 (사파리는 누른 직후에만 허락해 줄 수 있어요)
-  dpRefresh();
-  let fatal = "";
-  try {
-    for (;;) {
-      while (!r.stop && (document.visibilityState === "hidden" || CUT)) await new Promise(z => setTimeout(z, 400));   // 화면이 꺼졌거나 오려 내는 중이면 기다려요
-      if (r.stop) break;
-      const p = PH.find(q => r.q.has(q.id) && !q.vid && !q.dmap && !r.skip.has(q.id));
-      if (!p) break;
-      let res;
-      try { res = await dpMake(r, p); }
-      catch (e) {
-        if (e && e.cancel) break;
-        if (e && (e.lost || e.stall)) {   // 그래픽 칩을 잃었거나 한 장이 끝나지 않음: 처음엔 워커를 새로 열어 같은 길로 그 사진부터 다시 (WASM으로 바꾸지 않아요) · 그사이 한 장도 못 만들고 두 번째면 멈춰요
-          DP_LOSTS++; r.hic++;
-          DP_LAST = { why: e.lost ? "lost" : "stall", err: String(e.message || e), times: DP_LOSTS };
-          if (DEBUG) console.log("depth", JSON.stringify({ n: PH.indexOf(p) + 1, lost: !!e.lost, stall: !!e.stall, times: DP_LOSTS, err: DP_LAST.err }));
-          if (DP_LOSTS >= 2) {   // 그래픽 칩 길이었으면 이 기기를 가벼운 WASM 길로 — 탭이 죽었을 때와 같은 7일. 받기는 사용자가 '이어서 만들기'를 누를 때 (12/15 2차 UX 결정 2). 이미 WASM이면 더 가벼운 길이 없어서 그대로
-            fatal = "lost";
-            if (DP_EP === "webgpu") { r.lighter = true; DP_EP = "wasm"; dpForce("wasm"); dpRest(true); }
-            break;
-          }
-          r.again = Date.now(); dpTick(); setTimeout(dpTick, 8200);
-          continue;
-        }
-        if (e && e.dog) { r.stop = "dog"; break; }
-        if (e && (e.phase === "dl" || e.phase === "load")) { fatal = "dl"; DP_LAST = { why: "dl", err: String(e.message || e) }; break; }
-        if (e && e.phase === "init") { fatal = "init"; DP_LAST = { why: "init", err: String(e.message || e) }; break; }
-        res = { ok: false, why: "fail", err: e };   // 그 사진만 건너뛰고 끝에 알려요
-      }
-      if (res.ok) { r.done++; r.secs.push(res.sec); r.last = p.id; DP_LOSTS = 0; }   // 한 장이 되면 잇달아 멈춘 횟수는 0 (12/15 재검토 P1)
-      else if (res.why === "space") fatal = "space";   // 저장 공간 부족은 그 사진 탓이 아니라서 못 만든 횟수로 세지 않아요 → 공간을 비우고 이어서 만들면 다시 해요 (12/15 재검토 P2-2)
-      else if (res.why !== "gone") { r.skip.add(p.id); DP_FAILS[p.id] = (DP_FAILS[p.id] || 0) + 1; r.failed.push(p.id); }
-      DP_LAST = { ok: res.ok, why: res.why || "", info: res.info, err: res.err ? String(res.err.message || res.err) : "" };
-      if (DEBUG) console.log("depth", JSON.stringify({ n: PH.indexOf(p) + 1, ok: res.ok, why: res.why || "", info: res.info, err: DP_LAST.err }));
-      dpGot(p, res.ok);
-      if (fatal) break;   // 저장 공간이 모자라면 다음 사진도 못 남겨요 → 멈추고 알려요
-    }
-  } finally {
-    const why = fatal || r.stop || "done";
-    if (DP === r) DP = null;
-    dpMarkOff(r); dpJobOff(r);
-    const go5 = why === "done" && DP_THEN_MAKE && S.step === 5 && !MAKING;
-    if (r.wake && !go5) r.wake.release().catch(() => {});
-    // 쉬는 워커는 30초 뒤에 닫아요 (휴대폰 그래픽 메모리를 돌려줘요, 12/15 코드 검토). 그사이 또 만들면 그대로 써요
-    clearTimeout(DP_IDLE); DP_IDLE = setTimeout(() => { if (!DP) dpRest(); }, dpSecs("dpidle", 30) * 1000);
-    if (why === "reset") { DP_END = null; save(); }
-    else {
-      DP_END = { why, done: r.done, failed: r.failed.filter(id => PH.some(q => q.id === id)), hic: r.hic, lighter: r.lighter };   // hic = 이 줄에서 워커를 다시 연 횟수 · lighter = 두 번 멈춰서 WASM 길로 바꿈
-      if (why === "done") { if (!S.dpFold || DP_OPEN) DP_OPEN = true; S.dpFold = true; if (S.step !== 2 && r.done) DP_BAND = "done"; }
-      save();
-      if (DEBUG) console.log("depth", JSON.stringify({ end: why, done: r.done, failed: r.failed.length, ep: DP_EP }));
-      if (DP_ASK === "make" || DP_ASK === "wait") DP_ASK = "";
-      dpRefresh();
-      if (why !== "done" && !dpHave()) dpSavedCheck().then(v => { if (v && !DP) { DP_SAVED = v; dpRefresh(); } }).catch(() => {});   // 받은 뒤 한 장도 못 만들고 멈춤 (lost 두 번 등) — 저장 표시가 늦어요 (12/15 UX 2차)
-      if (go5) dpThenMake(r.wake);
-      else DP_THEN_MAKE = false;
-    }
-  }
-}
-// 이 줄의 숫자 — 칸·띠·5단계·묻는 칸이 모두 이것을 써요: 넣어 둔 사진 중 아직 목록에 있는 것 (tot = done + bad + left)
-function dpNums(r){
-  if (!r.q) { const left = r.left ? r.left() : 0; return { tot: r.done + r.failed.length + left, done: r.done, bad: r.failed.length, left }; }   // (시험이 손으로 만든 줄)
-  const o = { tot: 0, done: 0, bad: 0, left: 0 };
-  for (const p of PH) {
-    if (!r.q.has(p.id) || p.vid) continue;
-    o.tot++;
-    if (p.dmap) o.done++; else if (r.skip.has(p.id)) o.bad++; else o.left++;
-  }
-  return o;
-}
-// 도는 줄 끝에 사진을 붙여요 (모델을 아직 받는 중이어도). 붙인 수
-function dpAdd(list){
-  const r = DP; if (!r || !r.q || r.stop) return 0;
-  let n = 0;
-  for (const p of list) if (!r.q.has(p.id) && !p.vid && !p.dmap) { r.q.add(p.id); n++; }
-  if (n) { dpTick(); dpRefresh(); }
-  return n;
-}
-// 영상에 쓰일 사진 중 아직 지도를 기다리는 것이 있는지 — 없으면 '아직 만드는 중' 물음 없이 바로 만들어요 (12/15 코드 검토 P1-1)
-const dpPending = r => !!r && !r.stop && !!r.q && PH.some(p => r.q.has(p.id) && !p.vid && !p.dmap && !r.skip.has(p.id) && dpWant(p));
-// '다 되면 만들기' (12/15 QA): 다 됐을 때 미리 보기를 다시 준비하는 중(CUR 없음)이거나 편집 창이 열려 있으면 그게 끝날 때까지 기다렸다가 시작해요 (전에는 말없이 취소됐어요)
-async function dpThenMake(wake){
-  while (DP_THEN_MAKE && S.step === 5 && !MAKING && (ED || !CUR)) await new Promise(z => setTimeout(z, 300));
-  if (!DP_THEN_MAKE || S.step !== 5 || MAKING) { DP_THEN_MAKE = false; if (wake) wake.release().catch(() => {}); return; }
-  DP_THEN_MAKE = false; DP_WAKE = wake; makeIt();
-}
-// 그만두기 (why: "cancel" 사용자 · "make" 지금 만들기 · "reset" 처음부터 새로)
-function dpStop(why = "cancel"){
-  const r = DP; if (!r) return;
-  r.stop = why;
-  if (r.pid) { dpRest(true); if (r.rej) r.rej(dpQuit()); }
-}
-// 새로 넣거나 바꾼 사진(ps, 없으면 모두): 사진 움직임이 '입체로'면 — 줄이 돌고 있으면 그 끝에 붙이고(모델을 받는 중이어도),
-//   아니면 모델이 저장돼 있을 때만 묻지 않고 만들어요 (멈췄거나 실패한 뒤에는 저절로 시작하지 않아요)
-//   kind: "auto" = 새로 넣거나 바꾼 사진 ('새로 넣은 사진 n장도 …') · "more" = 사진 움직임을 '입체로'로 켰을 때 (새 사진인지 몰라요, 12/15 QA #5)
-function dpKick(ps, kind = "auto"){
-  if (!DEPTH_ON || ADDING || MAKING || DP_EP === "none") return;
-  if (DP) { dpAdd((ps || PH).filter(dpNeed)); return; }
-  if (!dpHave() || (DP_END && DP_END.why !== "done")) return;
-  if (PH.some(dpNeed)) dpStart(kind);
-}
-// 처음부터 새로: 줄을 비우고 표시를 지워요
-function dpAbort(){ if (DP) dpStop("reset"); DP_END = null; DP_FAILS = {}; DP_OPEN = false; DP_BAND = ""; DP_ASK = ""; DP_THEN_MAKE = false; DP_LOOK = null; DPPV.clear(); }
-// 저장해 둔 AI 모델을 지워요 (입체 사진은 그대로. 다음에 만들면 다시 받아요). 기억해 둔 길(wasm·none · WebGPU 안 됨)도 풀고 다시 알아봐요 (12/15 코드 검토 P2-3 · 재검토 P2-1)
-//   다음에 받을 때는 '처음 한 번만' 대신 '다시 받아요' (12/15 2차 UX 결정 3)
-async function dpWipe(){
-  dpRest(true); try { await caches.delete(DP_CACHE); } catch (e) {}
-  dpUnforce(); DP_WIPED = true;
-  try { localStorage.removeItem(DP_NOGPU_KEY); localStorage.setItem(DP_WIPED_KEY, "1"); } catch (e) {}
-  DP_WHY = ""; DP_EP = await dpProbe();
-}
-
-// ----- 화면 고치기 -----
-// 시작·끝처럼 모양이 바뀔 때: 지금 떠 있는 화면을 다시 그려요
-function dpRefresh(){
-  if (ED && ED.dp) ED.dp(null);
-  if (!ED) {
-    if (S.step === 2) stepPhotos();
-    else if (S.step === 5) dpS5Draw();
-  }
-  dpBandDraw();
-}
-// 사진 한 장이 끝났을 때: 그 자리만 고쳐요 (목록 딱지 · 미리 보기 · 열린 미리 보기의 그 사진)
-function dpGot(p, ok){
-  const i = PH.indexOf(p);
-  if (ok && i >= 0 && CUR && CUR.bank) {   // 5단계 미리 보기: 이미 풀어 둔 사진에 바로 붙여요 (다시 풀지 않아서 깜빡이지 않아요)
-    const v = CUR.bank.get(i);
-    if (v && !v.cut && !v.depth) { v.depth = p.dmap; v.dk = p; }
-    if (PLAYER && !PLAYER.playing) PLAYER.seek(PLAYER.time());
-  }
-  if (ED && ED.dp) ED.dp(ok ? p : null);
-  if (!ED && S.step === 2) {
-    if (SEL >= 0 && PH[SEL] === p) { stepPhotos(); return; }   // 고른 사진이면 그 칸 글이 바뀌어요
-    const b = i >= 0 && app.querySelector(`.photos button[data-i="${i}"]`);
-    if (b && ok && !b.querySelector(".dp")) { b.insertAdjacentHTML("beforeend", dpBadge()); b.setAttribute("aria-label", (b.getAttribute("aria-label") || "") + " (입체)"); }
-    if (ok) dpPvShow(p);
-  }
-  if (S.step === 5 && !ED) dpS5Notes();
-  dpNow(); dpTick();
-}
-// 지금 재는 사진: 목록에서 아래 분홍 막대
-function dpNow(){
-  const i = DP && DP.pid ? PH.findIndex(q => q.id === DP.pid) : -1;
-  app.querySelectorAll(".photos button").forEach(b => b.classList.toggle("dpnow", +b.dataset.i === i));
-}
-// 진행 글·막대 (받는 중 MB · 준비 중 · 몇 장째 · 남은 시간)
-//   숫자는 어디서나 '끝낸 장 / 넣어 둔 장' 하나로 (칸·접힌 줄·띠·5단계·묻는 칸이 같은 수, 12/15 코드 검토 P1-1)
-// 받기 남은 시간(초): 받기를 시작한 뒤 3초 · 0.2MB가 지나야 셉니다 (모르면 null)
-function dpDlEta(r){
-  const t = r.dlt; if (!t || !r.b) return null;
-  const s = (performance.now() - t.t) / 1000, got = r.a - t.a;
-  return s < 3 || got < 2e5 ? null : Math.max(1, (r.b - r.a) / (got / s));
-}
-function dpStatus(r){
-  const k = dpNums(r), tot = k.tot, n = k.done + k.bad, left = k.left, frac = tot ? n / tot : 0;
-  const sec = left * dpPer(r) + (r.secs.length ? 0 : dpBoot()), lt = `남은 시간 약 ${dpTime(sec)}`;
-  const o = { frac, pct: frac, tot, n, lt };
-  if (r.phase === "dl") {   // 분모 = 모델 + 계산 도구 (처음 칸의 '약 23·29MB'와 같아요) · 남은 시간은 지금까지 받은 빠르기로 (12/16 기기 시험 P2-2)
-    const eta = dpDlEta(r), et = eta != null ? `남은 시간 약 ${dpTime(eta)} · ` : "";
-    o.st = `AI 모델 받는 중… ${dpMB(r.a)} / ${Math.round((r.b || dpModel().dl * 1e6) / 1e6)}MB`; o.pct = r.b ? Math.min(1, r.a / r.b) : 0;
-    o.note = `${et}${DP_WIPED ? "" : "처음 한 번만 받아요. "}다음 단계로 가도 계속 받아요.`; o.rowT = o.st; o.rowS = `${et}눌러서 보기`;
-  }
-  else if (r.phase === "init") { o.st = `AI 준비 중… 처음엔 ${Movie.MOBILE ? "10초" : "5초"}쯤 걸려요`; o.pct = null; o.note = DP_SAFE; o.rowT = o.st; o.rowS = "눌러서 보기"; }
-  else { o.st = `입체로 만드는 중… ${n} / ${tot}장`; o.note = S.dp === false ? `${lt} · 영상은 지금 '그대로'예요. 만든 입체 사진은 남겨 둬요.` : `${lt} · 다음 단계로 가도 계속 만들어요. 화면은 켜 두세요.`; o.rowT = r.kind === "auto" ? `새로 넣은 사진 ${tot}장도 입체로 만드는 중` : `입체로 만드는 중 ${n} / ${tot}장`; o.rowS = r.kind === "auto" ? `${n} / ${tot}장` : `${lt} · 눌러서 보기`; }
-  if (r.back && Date.now() - r.back < 8000) o.note = "화면이 꺼져서 잠깐 멈췄어요. 이어서 만들고 있어요.";
-  if (r.again && Date.now() - r.again < 8000) o.note = "잠깐 멈춰서 AI를 다시 열었어요. 이어서 만들고 있어요.";   // 그래픽 칩을 잃었거나 한 장이 끝나지 않아 워커를 새로 (12/15 QA P1)
-  o.band = r.phase === "dl" || r.phase === "init" ? o.st.replace("…", "") : `입체로 만드는 중 ${n} / ${tot}`;
-  o.s5 = r.phase === "dl" || r.phase === "init" ? o.st : `입체로 만드는 중 ${n} / ${tot}장 — ${S.dp === false ? "영상은 지금 '그대로'예요." : "다 된 사진부터 영상에 보여요."}`;   // '그대로'면 영상에 안 보여요 (12/15 UX 2차)   // 받는 중 · 준비 중은 그 상태를 (12/15 UX 검수)
-  return o;
-}
-function dpTick(){
-  const r = DP; if (!r) return;
-  const s = dpStatus(r);
-  document.querySelectorAll("[data-dp]").forEach(el => {
-    const k = el.dataset.dp;
-    if (k === "st") el.textContent = s.st;
-    else if (k === "note") el.textContent = s.note;
-    else if (k === "bar") { el.classList.toggle("wait", s.pct == null); el.firstElementChild.style.width = s.pct == null ? "" : (s.pct * 100).toFixed(1) + "%"; }
-    else if (k === "pbar") { const w = r.phase === "dl" && s.pct != null; el.classList.toggle("wait", !w); el.firstElementChild.style.width = w ? (s.pct * 100).toFixed(1) + "%" : ""; }
-    else if (k === "rowt") el.textContent = s.rowT;
-    else if (k === "rows") el.textContent = s.rowS;
-    else if (k === "frac") el.style.width = (s.frac * 100).toFixed(1) + "%";
-    else if (k === "band") el.textContent = s.band;
-    else if (k === "s5") el.textContent = s.s5;
-    else if (k === "ask") el.textContent = `${s.n} / ${s.tot}장 · ${s.lt.replace("약 ", "약\u00a0")}`;   // 묻는 칸 숫자 (12/15 UX 2차)
-    else if (k === "askon") el.textContent = dpCounts().on;
-    else if (k === "fx") { const n = dpCounts().on; el.textContent = n ? `입체 ${n}장 · ` : ""; }
-  });
-}
-
-// ----- 움직이는 미리 보기 (칸 · 안내 창): 한 번에 하나만, 화면 밖이면 멈춤, '동작 줄이기'면 멈춘 그림 + ▶ -----
-const DPV = { cv: null, list: null, k: 0, t0: 0, raf: 0, last: 0, seen: true, io: null, play: false, until: 0, tagL: null, onEach: null };
-function dpPvStop(){ cancelAnimationFrame(DPV.raf); DPV.raf = 0; if (DPV.io) { DPV.io.disconnect(); DPV.io = null; } DPV.cv = null; DPV.list = null; }
-// 한 장 그리기: 살짝 확대한 채 옆으로 천천히 지나가요. 사진 움직임이 '그대로'면 같은 움직임을 평평하게 (차이가 바로 보이게)
-function dpPvPaint(cv, ph, t, flat){
-  const x = cv.getContext("2d", { alpha: false }), W = cv.width, H = cv.height;
-  x.setTransform(1, 0, 0, 1, 0, 0);
-  const z = 1.08 + .03 * (t + .5), s = Math.max(W / ph.w, H / ph.h) * z, dw = ph.w * s, dh = ph.h * s;
-  const dest = [(W - dw) / 2 - W * .02 * t, (H - dh) * (ph.h > ph.w ? .3 : .5), dw, dh];   // 세로 사진은 위쪽을 더 (가운데를 자르면 얼굴이 잘렸어요, 12/15 UX 검수)
-  const P = Parallax.P0, ok = !flat && ph.depth && Parallax.draw(x, ph, dest, [0, 0, W, H], { t, dir: [.6, 0], zin: true }, { amt: P.amt * DP_PV_AMP, dolly: P.dolly * DP_PV_AMP });
-  if (!ok) { x.fillStyle = "#000"; x.fillRect(0, 0, W, H); x.drawImage(ph.img, dest[0], dest[1], dw, dh); }
-}
-const DP_PV_PERIOD = 4000;   // 4초에 한 번 왔다 갔다 (A5: 내 사진은 4초씩 차례로)
-function dpPvFrame(now){
-  const v = DPV;
-  if (!v.cv || !v.cv.isConnected) { dpPvStop(); return; }
-  v.raf = requestAnimationFrame(dpPvFrame);
-  if (!v.seen || document.hidden) return;
-  if (ED && !v.cv.closest(".editor")) return;   // 편집 창·안내 창 뒤에 가려진 칸은 그리지 않아요 (그래픽 칩을 쉬게, 12/15 코드 검토 P2-8)
-  if (now - v.last < (DP ? 80 : 33)) return;   // AI가 도는 동안은 덜 자주 그려요 (그래픽 칩을 나눠 써요)
-  if (reduce && !v.play) return;
-  if (reduce && now > v.until) { v.play = false; const b = v.cv.parentNode && v.cv.parentNode.querySelector(".dp-pvplay"); if (b) b.hidden = false; return; }
-  v.last = now;
-  const u = Math.max(0, now - v.t0) / DP_PV_PERIOD, k = v.list.length > 1 ? Math.floor(u) % v.list.length : 0, ph = v.list[k];   // rAF 시각이 t0보다 조금 앞설 수 있어요 → 0부터
-  if (k !== v.k) { v.k = k; if (v.onEach) v.onEach(k); }
-  if (ph) dpPvPaint(v.cv, ph, -.5 * Math.cos(2 * Math.PI * (u % 1)), S.dp === false && v.flatOff);
-}
-// cv에 list(사진들)를 움직여요. o = { flatOff: 사진 움직임이 '그대로'면 평평하게, onEach(k): 사진이 바뀔 때 }
-function dpPvStart(cv, list, o = {}){
-  if (!cv || !list || !list.length || typeof Parallax === "undefined") return;
-  dpPvStop();
-  const dpr = Math.min(2, window.devicePixelRatio || 1), cw = cv.clientWidth || 320;
-  cv.width = Math.round(cw * dpr); cv.height = Math.round(cv.width * 9 / 16);
-  Object.assign(DPV, { cv, list, k: 0, t0: performance.now(), last: 0, seen: true, play: false, until: 0, flatOff: !!o.flatOff, onEach: o.onEach || null });
-  if (o.onEach) o.onEach(0);
-  dpPvPaint(cv, list[0], reduce ? .3 : -.5, S.dp === false && o.flatOff);   // 동작 줄이기: 조금 움직인 자리에서 멈춘 그림
-  if ("IntersectionObserver" in window) { DPV.io = new IntersectionObserver(es => { DPV.seen = es.some(e => e.isIntersecting); }); DPV.io.observe(cv); }
-  const pb = cv.parentNode && cv.parentNode.querySelector(".dp-pvplay");
-  if (reduce && pb) { pb.hidden = false; pb.onclick = () => { DPV.play = true; DPV.t0 = performance.now(); DPV.until = DPV.t0 + DP_PV_PERIOD * 2; pb.hidden = true; }; }
-  DPV.raf = requestAnimationFrame(dpPvFrame);
-}
-// 예시 사진 + 미리 만든 깊이 지도 (depth-sample/, CC0 — ABOUT.txt). ?preview일 때만 받아요
-async function dpExample(){
-  if (DP_EX) return DP_EX;
-  const load = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
-  const [im, dm] = await Promise.all([load("depth-sample/couple.jpg"), load("depth-sample/couple-depth.png")]);
-  const c = document.createElement("canvas"); c.width = dm.naturalWidth; c.height = dm.naturalHeight;
-  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(dm, 0, 0);
-  const px = x.getImageData(0, 0, c.width, c.height).data, a = new Uint8Array(c.width * c.height);
-  for (let i = 0; i < a.length; i++) a[i] = px[i * 4];
-  c.width = c.height = 0;
-  return (DP_EX = { img: im, w: im.naturalWidth, h: im.naturalHeight, depth: { w: dm.naturalWidth, h: dm.naturalHeight, a } });
-}
-// 칸 미리 보기용 내 사진: 긴 변 720으로 줄여 둬요 (최근 6장만 들고 있어요)
-async function dpPvPhoto(p){
-  if (DPPV.has(p.id)) return DPPV.get(p.id);
-  const img = await Movie.decodePhoto(p), k = Math.min(1, 720 / Math.max(img.width, img.height));
-  const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, c.width, c.height);
-  if (img.close) img.close();
-  const v = { img: c, w: c.width, h: c.height, depth: p.dmap, pid: p.id };
-  DPPV.set(p.id, v);
-  while (DPPV.size > 6) { const [k0, v0] = DPPV.entries().next().value; DPPV.delete(k0); Parallax.free(v0); }
-  return v;
-}
-// 칸의 미리 보기를 그려요: 예시 → (만드는 중) 방금 끝난 내 사진 → (다 됨) 내 입체 사진을 4초씩 차례로
-async function dpMount(root = app){
-  const cv = root.querySelector && root.querySelector("canvas.dp-cv");
-  if (!cv || typeof Parallax === "undefined") return;
-  const kind = cv.dataset.pv, box = cv.parentNode, tagL = box.querySelector(".pv-tag"), tagR = box.querySelector(".pv-tag.r");
-  try {
-    if (kind === "ex") { const ex = await dpExample(); if (cv.isConnected) dpPvStart(cv, [ex]); return; }
-    const off = kind !== "last" && S.dp === false;   // 사진 움직임이 '그대로'면 입체 사진을 평평하게 보여 줘요 (예시가 입체로 움직이면 '지금은 그대로'와 어긋나요, 12/15 UX 검수)
-    const ids = kind === "last" ? [DP && DP.last].filter(Boolean) : PH.filter(off ? (p => !p.vid && !cutOn(p) && !!p.dmap && p.dp !== "on") : dpEff).slice(0, 12).map(p => p.id);
-    const ps = ids.map(id => PH.find(q => q.id === id)).filter(p => p && p.dmap);
-    if (!ps.length) { const ex = await dpExample(); if (cv.isConnected) { if (tagL) tagL.textContent = "예시"; if (tagR) tagR.hidden = true; dpPvStart(cv, [ex]); } return; }
-    const list = [];
-    for (const p of ps.slice(0, 4)) { list.push(await dpPvPhoto(p)); if (!cv.isConnected) return; }
-    if (tagR) { tagR.hidden = false; tagR.textContent = off ? "그대로" : kind === "last" ? "입체" : list.length > 1 ? "4초씩 차례로" : "입체"; }
-    dpPvStart(cv, list, { flatOff: kind !== "last", onEach: k => { const p = PH.findIndex(q => q.id === list[k].pid); if (tagL && p >= 0) tagL.textContent = `${p + 1}번 사진`; } });
-  } catch (e) {}
-}
-// 만드는 중에 한 장이 끝나면 칸 미리 보기를 그 사진으로
-async function dpPvShow(p){
-  const cv = app.querySelector("canvas.dp-cv[data-pv='last'], canvas.dp-cv[data-pv='ex'][data-run]");
-  if (!cv) return;
-  cv.dataset.pv = "last"; delete cv.dataset.run;
-  try {
-    const v = await dpPvPhoto(p); if (!cv.isConnected) return;
-    const box = cv.parentNode, tagL = box.querySelector(".pv-tag"), tagR = box.querySelector(".pv-tag.r"), i = PH.indexOf(p);
-    if (tagL && i >= 0) tagL.textContent = `${i + 1}번 사진`;
-    if (tagR) { tagR.hidden = false; tagR.textContent = "입체"; }
-    dpPvStart(cv, [v]);
-  } catch (e) {}
-}
-const dpPvBox = (kind, run) => `<div class="dp-pv big"><canvas class="dp-cv" data-pv="${kind}"${run ? " data-run" : ""} width="320" height="180" aria-hidden="true"></canvas><span class="pv-tag">${kind === "ex" ? "예시" : ""}</span><span class="pv-tag r" hidden></span><button type="button" class="dp-pvplay" hidden>${PLAY}<span>움직임 보기</span></button></div>`;
-
-// ----- 2단계 칸 (A1~A7) · 접힌 줄 (A6) -----
-function dpCard(){
-  const c = dpCounts(); if (!c.photos) return "";
-  const r = DP, end = DP_END, big = !S.dpFold || DP_OPEN;
-  const row = (t, s, o = {}) => `<button type="button" class="dp-row${o.on ? " on" : ""}" id="dprow" aria-expanded="false">${IC.cube}<span><b>${t}${o.nw ? NEWTAG : ""}</b><small${o.live ? ' data-dp="rows"' : ""}>${s}</small></span><i aria-hidden="true">›</i>${o.frac != null ? `<span class="dp-bar" data-dp="frac" style="width:${(o.frac * 100).toFixed(1)}%"></span>` : ""}</button>`;
-  const head = (btn, id, nw) => `<div class="dp-h">${IC.cube}<b>입체로 움직이기</b>${nw ? NEWTAG : ""}<button type="button" class="text-btn" id="${id}">${btn}</button></div>`;
-  const n = (ic, t) => `<p class="dp-n">${ic}<span>${t}</span></p>`;
-  if (DP_EP === "none") {   // D-22 · D-36: 이 브라우저(기기)에서는 못 써요. 이미 만든 입체 사진은 그대로 움직여요
-    const crash = DP_WHY === "crash";
-    if (!big) return row("입체로 움직이기", crash ? "이 휴대폰에서는 쓸 수 없어요" : "이 브라우저에서는 쓸 수 없어요");
-    return `<div class="dp-card" id="dpcard">${head("접기", "dpfold")}
-      <p class="dp-err">${crash ? "이 휴대폰에서는 쓸 수 없어요." : "이 브라우저에서는 쓸 수 없어요."}</p>
-      <p class="dp-sub">${crash ? "입체로 만들다 페이지가 두 번 다시 열렸어요. 휴대폰 메모리가 모자란 것 같아요." : "갤럭시는 크롬, 아이폰은 사파리를 최신으로 업데이트한 뒤 이 주소를 열어 주세요."}${c.done ? " 이미 만든 입체 사진은 그대로 움직여요." : ""} 다른 기능은 그대로 쓸 수 있어요.</p></div>`;
-  }
-  if (r) {   // 만드는 중 (A3 · A4) — 글·막대는 dpTick이 그 자리에서 고쳐요
-    const s = dpStatus(r);
-    if (!big) return row(`<span data-dp="rowt">${s.rowT}</span>`, s.rowS, { live: true, frac: s.frac });
-    return `<div class="dp-card" id="dpcard">${head("그만두기", "dpstop")}
-      ${dpPvBox(r.last ? "last" : "ex", !r.last)}
-      <p class="dp-st" role="status" data-dp="st">${s.st}</p>
-      <div class="dp-prog${s.pct == null ? " wait" : ""}" data-dp="bar"><div${s.pct == null ? "" : ` style="width:${(s.pct * 100).toFixed(1)}%"`}></div></div>
-      ${n(r.phase === "dl" ? LOCK : IC.clock, `<span data-dp="note">${s.note}</span>`)}</div>`;
-  }
-  const more = c.need;   // 남은 사진 = PH.filter(dpNeed): 지금 입체로 보여 주고 싶은데 지도가 없는 사진 (이어서 만들 수)
-  if (end && DP_STOPS.includes(end.why) && more) {   // 안 될 때 · 멈췄을 때 (A7). 남은 사진이 없으면 보이지 않아요 (12/15 코드 검토 P1-1)
-    if (!big) return row("입체로 만들다 멈췄어요", `${more}장 남음 · 눌러서 보기`);
-    const did = c.on ? ` 다 된 ${c.on}장은 입체로 움직여요.` : "";
-    const msg = end.why === "dl" ? ["AI 모델을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.", "다시 받기"]
-      : end.why === "init" ? ["AI를 열지 못했어요. 휴대폰 메모리가 모자랄 수 있어요. 다른 앱을 닫고 다시 눌러 주세요.", "다시 해 보기"]
-      : end.why === "lost" ? [`도중에 두 번 멈췄어요. 휴대폰에 부담이 큰 것 같아요. ${end.lighter ? `이번엔 휴대폰에 부담이 덜한 방식으로 이어서 만들어요${dpHave() ? "" : ` (AI 모델 약 ${DP_MODEL.cpu.dl}MB를 더 받아요)`}.` : "다른 앱을 닫고 이어서 만들어 주세요."}${did}`, `이어서 만들기 · ${more}장`]   // 그래픽 칩을 잃었거나 한 장이 끝나지 않은 일이 잇달아 두 번 (12/15 QA P1) · 그래픽 칩 길이었으면 WASM 길로 (2차 UX 결정 1·2)
-      : end.why === "space" ? [`휴대폰 저장 공간이 모자라서 입체 사진을 남기지 못했어요. 사진이나 앱을 지워 공간을 비운 뒤 이어서 만들어 주세요.${did}`, `이어서 만들기 · ${more}장`]   // 12/15 코드 검토 P2-2
-      : [`${end.why === "cancel" ? "그만뒀어요." : end.why === "crash" ? "지난번에 입체로 만들다 페이지가 다시 열렸어요. 이번엔 휴대폰에 부담이 덜한 방식으로 천천히 만들어요." : "도중에 멈췄어요."}${did}`, `이어서 만들기 · ${more}장`];
-    return `<div class="dp-card" id="dpcard">${head("접기", "dpfold")}
-      <p class="dp-err">${msg[0]}</p>
-      <button type="button" class="btn go" id="dpgo">${msg[1]}</button>
-      ${n(LOCK, end.why === "dl" || end.lighter ? DP_SAFE : `${dpFirst()}${DP_SAFE}`)}</div>`;   // WASM 길로 바꿨으면 받을 크기는 위 글에 (결정 2)
-  }
-  const failed = PH.filter(p => !p.vid && dpWant(p) && !p.dmap && DP_FAILS[p.id]);
-  if (S.dp === undefined && !c.on) {   // 처음 (A1 · A2): 무엇 → 시간 → 크기·안전 → 버튼
-    if (!big) return row("입체로 움직이기", "사진이 입체처럼 천천히 움직여요", { nw: true });
-    const est = dpBoot() + c.todo * dpPer0(), long = est > 600, skip = dpSkipTxt(c);
-    const tip = c.all ? `<p class="dp-sub tip">꼭 입체로 보여 주고 싶은 사진만 하려면, 그 사진을 누르고 '입체로'를 고르세요.</p>` : "";
-    return `<div class="dp-card" id="dpcard">${head("나중에", "dplater", true)}
-      ${dpPvBox("ex")}
-      <p class="dp-d">사람은 앞으로, 배경은 뒤로. 사진이 입체처럼 천천히 움직여요.</p>
-      ${skip ? n(IC.photo, skip) : ""}
-      ${c.all ? n(IC.clock, dpSlow() ? `이 휴대폰에서는 한 장에 ${Math.round(dpPer0())}초쯤, ${dpAfter()}모두 약 ${dpTime(est)} 걸려요. 그동안 다음 단계를 해도 돼요.` : `${dpAfter()}약 ${dpTime(est)} 걸려요. 그동안 다음 단계를 해도 돼요.`) : ""}
-      ${n(LOCK, `${dpFirst()}${DP_SAFE}`)}
-      ${long ? tip : ""}
-      <button type="button" class="btn go" id="dpgo" data-all${c.all ? "" : " disabled"}>${c.all ? `사진 ${c.all}장 전부 입체로${long ? ` · 약 ${Math.round(est / 60)}분` : ""}` : "입체로 만들 사진이 없어요"}</button>
-      ${!long && dpSlow() ? tip : ""}</div>`;
-  }
-  // 켜짐 · 꺼짐 (A5 · A6): 사진 움직임 [그대로 | 입체로]
-  const on = S.dp === true, fresh = PH.filter(p => dpNeed(p) && !DP_FAILS[p.id]).length;   // fresh = 아직 한 번도 안 해 본 사진 (한 번 못 만든 사진만 남으면 '다시 해 보기'로, 12/15 UX 검수)
-  //   글과 버튼의 숫자는 둘 다 more = 버튼이 넣을 사진 수 (한 번 못 만든 사진도 같이 다시 해요, 12/15 재검토 P2-3)
-  // '새로 넣은'은 쓰지 않아요: 멈춘 뒤·저장 못 한 뒤에는 새 사진인지 알 수 없어요 (12/15 QA #5) · 접힌 줄은 펼치기만 해요 (켜고 끄기는 칸 안에서, 12/15 코드 검토 P1-1)
-  if (!big) {
-    if (on && fresh && !dpHave()) return row(`아직 그대로인 사진 ${more}장`, `눌러서 보기${DP_READY ? "" : ` · AI 모델 약 ${dpModel().dl}MB`}`);
-    if (on) return row("입체로 움직이기 · 켜짐", `${c.on}장 입체${c.cut ? ` · 인물만 ${c.cut}장` : ""}${failed.length ? ` · ${failed.length}장 그대로` : ""}`, { on: true });
-    return row("입체로 움직이기 · 꺼짐", c.done ? `입체 사진 ${c.done}장은 남겨 뒀어요 · 눌러서 보기` : "눌러서 보기");
-  }
-  const skip = dpSkipTxt(c, true), fl = failed.filter(p => DP_FAILS[p.id] < 2), nos = failed.map(p => `${PH.indexOf(p) + 1}번`).join("·");
-  return `<div class="dp-card" id="dpcard">${head("접기", "dpfold")}
-    ${on ? `<p class="dp-ok" role="status">사진 ${c.on}장이 입체로 움직여요</p>` : `<p class="dp-d">사진이 지금은 그대로 움직여요.</p>`}
-    ${on && failed.length ? `<p class="dp-sub">${failed.length}장(${nos})은 입체로 ${fl.length ? "만들지 못해서" : "만들 수 없어서"} 그대로 둬요.</p>` : ""}
-    ${on && skip ? `<p class="dp-sub">${skip}</p>` : ""}
-    ${c.done ? dpPvBox("cycle") : ""}
-    <div class="dp-pick"><span>사진 움직임</span><div class="seg" id="dpsw"><button type="button" data-v="0" class="${on ? "" : "on"}" aria-pressed="${!on}">그대로</button><button type="button" data-v="1" class="${on ? "on" : ""}" aria-pressed="${on}">입체로</button></div></div>
-    ${on ? "" : `<p class="dp-sub">입체 사진은 지우지 않아요. '입체로'를 누르면 기다리지 않고 바로 돌아와요.</p>`}
-    ${on && fresh ? `<p class="dp-sub">아직 그대로인 사진이 ${more}장 있어요.</p>${n(LOCK, `${dpFirst()}${DP_SAFE}`)}<button type="button" class="btn go" id="dpgo">${more}장 입체로 만들기</button>` : ""}
-    ${on && fl.length && !fresh ? `<button type="button" class="btn ghost" id="dpretry">${fl.length}장 다시 해 보기</button>` : ""}
-    ${on && c.on ? `<button type="button" class="btn ghost dp-see" id="dpsee">${PLAY}<span>영상에서 보기</span></button>` : ""}</div>`;
-}
-function dpCardBind(){
-  const q = s => app.querySelector(s);
-  if (q("#dprow")) q("#dprow").onclick = () => { DP_OPEN = true; stepPhotos(); };   // 펼치기만 해요 (사진 움직임은 칸 안 [그대로 | 입체로]에서, 12/15 코드 검토 P1-1)
-  if (q("#dplater")) q("#dplater").onclick = () => { S.dpFold = true; DP_OPEN = false; save(); stepPhotos(); };
-  if (q("#dpfold")) q("#dpfold").onclick = () => { S.dpFold = true; DP_OPEN = false; if (DP_END && DP_END.why === "done") DP_END = null; save(); stepPhotos(); };
-  if (q("#dpstop")) q("#dpstop").onclick = () => dpStop("cancel");
-  // '사진 N장 전부 입체로'(처음 칸)만 사진 움직임을 켜요. 이어서 만들기·다시 받기·n장 입체로 만들기는 지금 고른 대로 남은 사진만
-  if (q("#dpgo")) q("#dpgo").onclick = () => { DP_OPEN = true; dpStart(q("#dpgo").hasAttribute("data-all") ? "all" : "more"); };
-  if (q("#dpretry")) q("#dpretry").onclick = () => { DP_OPEN = true; DP_END = null; dpStart("more"); };
-  if (q("#dpsee")) q("#dpsee").onclick = () => { dpSeeAt(null); jump(5); };
-  app.querySelectorAll("#dpsw button").forEach(b => b.onclick = () => {
-    const v = b.dataset.v === "1"; if (v === (S.dp === true)) return;
-    S.dp = v; save();
-    if (v) dpKick(null, "more");
-    stepPhotos();
-  });
-  dpMount();
-}
-// '영상에서 보기': 5단계 미리 보기를 그 사진(없으면 첫 입체 사진)의 장면부터. history에 쌓아서 '이전' = 돌아오기
-function dpSeeAt(i){
-  if (i == null) i = PH.findIndex(dpEff);
-  if (i < 0) return;
-  try { const P = planNow(tpl(), data(), curBuf()), g = P.segs.find(s => s.kind === "photo" && (s.i === i || s.j === i)); RESUME_AT = g ? g.start + .02 : null; } catch (e) {}
-}
-
-// ----- 사진 하나 (A8): 이 사진은 영상에서 [그대로 | 입체로 | 인물만] — 인물만 오려 내기 칸 자리에 -----
-function dpLookOf(p){ return cutOn(p) || (DP_LOOK && DP_LOOK.pid === p.id && !p.vid) ? "cut" : dpWant(p) ? "dp" : "flat"; }
-function dpLookRow(p, label){
-  const v = dpLookOf(p), wait = v === "dp" ? !p.dmap : v === "cut" ? !cutOn(p) : false;
-  const b = (k, ic, t) => `<button type="button" data-look="${k}" class="${v === k ? (wait ? "on wait" : "on") : ""}" aria-pressed="${v === k}">${ic}<span>${t}</span></button>`;
-  return `<p class="pt-label dp-lh"><b>${label}</b><span>${CUTOUT_ON ? "셋 중 하나" : "둘 중 하나"}</span></p>
-    <div class="look${CUTOUT_ON ? "" : " two"}" role="group" aria-label="${label}">${b("flat", IC.photo, "그대로")}${b("dp", IC.cube, "입체로")}${CUTOUT_ON ? b("cut", IC.person, "인물만") : ""}</div>`;
-}
-// 고른 것 아래 한 줄·칸. ed = 편집 창 안인지 (편집 창에서는 '영상에서 보기' 대신 위 화면의 '움직임 보기')
-function dpLookPane(i, front, ed){
-  const p = PH[i], v = dpLookOf(p), keep = [];
-  if (v !== "dp" && p.dmap) keep.push("입체 사진은 남겨 둬요. '입체로'를 누르면 기다리지 않고 바로 돌아와요.");   // D-47
-  if (v !== "cut" && p.mask) keep.push("오려 낸 사진은 남겨 둬요. '인물만'을 누르면 기다리지 않고 바로 돌아와요.");   // D-46
-  const keepHtml = keep.map(t => `<p class="pt-hint">${t}</p>`).join("");
-  if (v === "flat") return keepHtml;
-  if (v === "cut") return (ed ? "" : dpCutPane(i, front)) + keepHtml;
-  // 입체로
-  if (p.dmap) return (ed ? `<p class="pt-hint">얼굴이나 손이 늘어나 보이면 '그대로'를 골라 주세요.</p>`   // D-50
-    : `<button type="button" class="dp-line" id="dplsee"><span>사람은 앞으로, 배경은 뒤로 움직여요.</span><b>${PLAY}영상에서 보기</b></button>`) + keepHtml;   // D-42
-  if (DP_EP === "none") return `<p class="dp-err">${DP_WHY === "crash" ? "이 휴대폰에서는" : "이 브라우저에서는"} 입체로 만들 수 없어요.</p>` + keepHtml;
-  if (DP && DP.pid === p.id) { const s = dpStatus(DP), w = DP.phase === "dl" && s.pct != null;   // D-44
-    return `<div class="dp-pane"><p class="dp-st" role="status">이 사진을 입체로 만드는 중…</p><div class="dp-prog${w ? "" : " wait"}" data-dp="pbar"><div${w ? ` style="width:${(s.pct * 100).toFixed(1)}%"` : ""}></div></div><p class="pt-hint" data-dp="st">${s.st}</p></div>` + keepHtml; }
-  const f = DP_FAILS[p.id] || 0;
-  if (DP && DP.q && DP.q.has(p.id) && !DP.skip.has(p.id) && f < 2) return `<p class="pt-hint dp-wait">다른 사진을 만드는 중이에요. 차례가 오면 이 사진도 만들어요.</p>` + keepHtml;   // D-45 (이 줄에 넣어 둔 사진)
-  if (f >= 2) return `<p class="dp-err">이 사진은 입체로 만들 수 없어서 그대로 둬요.</p>` + keepHtml;   // D-48 (두 번째부터)
-  if (DP) return `${f === 1 ? `<p class="dp-err">이 사진은 입체로 만들지 못했어요.</p>` : ""}<p class="pt-hint dp-wait">다른 사진을 만드는 중이에요. 끝나면 이 사진도 만들 수 있어요.</p>` + keepHtml;   // 줄에 없는 사진 (12/15)
-  if (f === 1) return `<div class="dp-pane"><p class="dp-err">이 사진은 입체로 만들지 못했어요.</p><button type="button" class="btn ghost" id="dplgo">다시 해 보기</button></div>` + keepHtml;   // D-48
-  return `<div class="dp-pane"><p class="dp-d">이 사진만 입체로 만들어요.</p><p class="dp-n">${LOCK}<span>${dpFirst()}${DP_SAFE}</span></p>
-    <button type="button" class="btn go" id="dplgo">${dpHave() ? "입체로 만들기" : "받고 입체로 만들기"}</button>${ed ? "" : `<p class="pt-hint">사진이 많으면 목록 위 '사진 전부 입체로'가 편해요.</p>`}</div>` + keepHtml;   // D-43
-}
-// '인물만'을 골랐을 때: 오려 내기 칸의 내용(머리줄 없이, 원래 id 그대로). 다 오려 냈으면 한 줄 + 바탕색 (P1-1: 큰 '원래 사진 | 오려 낸 사진' 그림은 셋 중 하나 칸이 대신해요)
-//   P3-6: 26MB·사진 안전 안내를 버튼 위로 · P2-1: 칸 안 버튼은 분홍(아래 '다음'만 검정) · P3-5: '견주기'는 편집 창에서 움직임까지
-function dpCutPane(i, front){
-  const p = PH[i], mine = !!(CUT && CUT.pid === p.id), busy = !!(CUT || (DP && DP.pid)) && !mine, pr = sceneOf(i).length === 2;
-  const msg = CUT_MSG && CUT_MSG.pid === p.id && !CUT_MSG.ok ? `<p class="cut-err" role="status">${esc(CUT_MSG.text)}</p>` : "";
-  const box = h => `<div class="cutbox dp-cutpane">${h}</div>`;
-  if (mine) return box(cutRunHtml("cutstop", true));
-  if (cutOn(p)) {
-    const pal = tpl().duoBg || [], bgi = Math.min(Math.max(0, pal.length - 1), Math.max(0, (front.duo && front.duo.bg) | 0));
-    return box(`<button type="button" class="dp-line ok" id="cutsee"><span>✓ 인물만 오려 냈어요</span><b>${PLAY}움직임 크게 보기</b></button>
-      ${CUT_MSG && CUT_MSG.pid === p.id && CUT_MSG.ok ? `<p class="pt-hint">마음에 안 들면 '그대로'를 눌러 주세요.</p>` : ""}
-      ${pal.length ? `<p class="pt-label"><b>사람 뒤 바탕색</b><span id="cutbgn">${esc(pal[bgi].name)}</span></p>
-      <div class="sws" id="cutbg">${pal.map((c, k) => `<button type="button" data-k="${k}" class="${k === bgi ? "on" : ""}" style="--c:${c.c}" aria-label="바탕색 ${esc(c.name)}"></button>`).join("")}</div>` : ""}`);
-  }
-  if (CUT_MSG && CUT_MSG.pid === p.id && (CUT_MSG.why === "none" || CUT_MSG.why === "all")) return box(`${msg}<p class="pt-hint">사람이 크고 또렷하게 나온 사진에서 잘 돼요.</p><button type="button" class="btn ghost" id="cutgo"${busy ? " disabled" : ""}>다시 해 보기</button>`);
-  return box(`<p class="cut-d">사진에서 사람만 남기고 배경을 지워요. 영상에서는 사람 뒤에 깔끔한 바탕색이 깔려요.</p>${msg}
-    <p class="cut-n">${LOCK}<span>${busy ? "다른 사진을 만드는 중이에요. 끝나면 누를 수 있어요." : `${cutFirst()} ${CUT_SAFE}`.trim()}</span></p>
-    <button type="button" class="btn go" id="cutgo"${busy ? " disabled" : ""}>${pr ? `${i + 1}번 사진에서 ` : "이 사진에서 "}인물만 오려 내기</button>`);
-}
-// 셋 중 하나를 눌렀을 때 (목록·편집 창 같이). 다른 쪽 결과(깊이 지도·오려 낸 그림)는 지우지 않아요
-function dpLookSet(p, k){
-  const was = dpLookOf(p);
-  if (k === was && !(k === "cut" && !cutOn(p) && CUT_MSG && CUT_MSG.pid === p.id)) return false;
-  CUT_MSG = null;
-  if (k === "cut") {
-    if (p.mask) { cutSet(p, true); DP_LOOK = null; }
-    else { DP_LOOK = { pid: p.id }; if (!CUT && !DP && CUT_SAVED) cutStart(p); }   // 모델이 있으면 누르자마자 오려 내요 (처음엔 안내를 먼저)
-    return true;
-  }
-  DP_LOOK = null;
-  if (cutOn(p)) cutSet(p, false);
-  if (k === "dp") p.dp = S.dp === true ? undefined : "on";
-  else p.dp = S.dp === true ? "off" : undefined;
-  if (p.dp === undefined) delete p.dp;
-  savePhoto(p);
-  if (k === "dp" && !p.dmap) { if (DP) dpAdd([p].filter(dpNeed)); else if (dpHave()) dpStart("one", p); }   // 도는 줄이 있으면 그 끝에 (모델을 받는 중이어도) · 모델이 있으면 묻지 않고 바로 (이 사진만)
-  return true;
-}
-function dpLook(i, front){   // 아래 칸은 도구 칸(순서·바꾸기 …)이 열려 있지 않을 때만 — 칸이 화면보다 커지지 않게 (P1-1)
-  const p = PH[i], pr = sceneOf(i).length === 2;
-  return `<div class="dp-look">${dpLookRow(p, pr ? `${i + 1}번 사진은 영상에서` : "이 사진은 영상에서")}${!TAB || TAB === "cut" ? dpLookPane(i, front, false) : ""}</div>`;
-}
-// P1-1: 사진 도구 칸이 화면(아래 단계 버튼 위)보다 크면 칸 안에서 굴러가게. 작으면 아무것도 안 바꿔요
-function dpFitTools(){
-  const el = app.querySelector(".photo-tools"); if (!el) return;
-  el.classList.toggle("pt-scroll", el.scrollHeight > innerHeight - 98);
-}
-function dpLookBind(i, front){
-  const p = PH[i], q = s => app.querySelector(s);
-  // 셋 중 하나를 누르면 그 아래 칸이 열려요 (열려 있던 순서·바꾸기 같은 도구 칸은 닫혀요 — 오려 내기 칸을 열 때와 같아요)
-  app.querySelectorAll(".dp-look [data-look]").forEach(b => b.onclick = () => { const ch = dpLookSet(p, b.dataset.look); if (ch || TAB !== "cut") { TAB = "cut"; stepPhotos(); } });
-  if (q("#dplgo")) q("#dplgo").onclick = () => { if (!DP) { DP_END = DP_END && DP_END.why === "done" ? DP_END : null; dpStart("one", p); } };
-  if (q("#dplsee")) q("#dplsee").onclick = () => { dpSeeAt(i); jump(5); };
-  if (q("#cutgo")) q("#cutgo").onclick = () => cutStart(p);
-  if (q("#cutstop")) q("#cutstop").onclick = () => cutStop();
-  if (q("#cutsee")) q("#cutsee").onclick = () => editPhoto(i, { play: true });   // P3-5: 큰 화면에서 움직임 그대로 견주기
-  app.querySelectorAll("#cutbg button").forEach(b => b.onclick = () => { setDuo(front, { bg: +b.dataset.k }); CUT_MSG = null; stepPhotos(); });
-}
-
-// ----- 다른 단계 위쪽 띠 (A10): '새 기능' 띠 자리. 2단계에서는 칸이 있으니 안 보여요 -----
-function dpBand(n){
-  if (!DEPTH_ON || n === 2) return "";
-  if (DP) { const s = dpStatus(DP); return `<button type="button" class="dp-slim" data-dpgo="2">${IC.cube}<b data-dp="band">${s.band}</b><span class="more">보기 ›</span><span class="bar" data-dp="frac" style="width:${(s.frac * 100).toFixed(1)}%"></span></button>`; }
-  if (DP_BAND === "done") {   // 다 됨: 지금 있는 지도만 세요. 사진 움직임이 '그대로'면 그렇다고 (12/15 코드 검토 P1-1)
-    DP_BAND = "shown"; const c = dpCounts();
-    if (S.dp === false) return c.done ? `<button type="button" class="dp-slim" data-dpgo="2">${IC.cube}<b class="dp-2l">✓ 입체 사진 ${c.done}장을 만들었어요 · 영상은 지금 '그대로'예요</b><span class="more">보기 ›</span></button>` : "";
-    return c.on ? `<button type="button" class="dp-slim" data-dpgo="5">${IC.cube}<b>✓ 사진 ${c.on}장이 입체로 움직여요</b><span class="more">보기 ›</span></button>` : "";
-  }
-  if (DP_END && DP_STOPS.includes(DP_END.why) && DP_END.why !== "cancel" && dpCounts().need) return `<button type="button" class="dp-slim" data-dpgo="2">${IC.cube}<b>입체로 만들다 멈췄어요</b><span class="more">보기 ›</span></button>`;
-  return "";
-}
-// 띠를 그 자리에서 바꿔요 (만드는 중 → 다 됨 · 멈춤)
-function dpBandDraw(){
-  if (!DEPTH_ON || ED) return;
-  const el = app.querySelector(".dp-slim"), nav = app.querySelector("nav.steps");
-  if (!nav || S.step === 2 || S.step < 1 || S.step > 5) return;
-  const h = dpBand(S.step);
-  if (el) { if (h) el.outerHTML = h; else el.remove(); }
-  else if (h) { const ns = app.querySelector(".news.slim"); if (ns) ns.remove(); nav.insertAdjacentHTML("afterend", h); }
-}
-
-// ----- 5단계 (A11 · A12 · D-64): 영상 바로 아래 '사진 움직임 [그대로 | 입체로]' -----
-function dpS5(){
-  const on = S.dp === true || DP_ASK === "s5", c = dpCounts();
-  let h = `<div class="dp-pick s5"><span>사진 움직임</span><div class="seg" id="dpsw5"><button type="button" data-v="0" class="${on ? "" : "on"}" aria-pressed="${!on}">그대로</button><button type="button" data-v="1" class="${on ? "on" : ""}" aria-pressed="${on}">입체로${S.dp === undefined ? NEWTAG : ""}</button></div></div><div id="dps5n">${dpS5NotesHtml()}</div>`;
-  if (DP_ASK === "s5") {
-    if (DP_EP === "none") h += `<div class="dp-ask"><p>${DP_WHY === "crash" ? "이 휴대폰에서는" : "이 브라우저에서는"} 입체로 만들 수 없어요.</p><button type="button" class="btn ghost" id="dps5no">닫기</button></div>`;
-    else h += `<div class="dp-ask"><p>사진 ${c.todo}장을 입체로 만들어요 · ${dpAfter()}약 ${dpTime(dpBoot() + c.todo * dpPer0())}</p><p class="dp-n">${LOCK}<span>${dpFirst()}${DP_SAFE}</span></p>
-      <div class="dp-two"><button type="button" class="btn go" id="dps5go">${dpHave() ? "시작하기" : "받고 시작하기"}</button><button type="button" class="btn ghost" id="dps5no">그만두기</button></div></div>`;
-  }
-  return h;
-}
-function dpS5NotesHtml(){
-  const out = [], sep = PH.filter(p => !p.vid && !cutOn(p) && p.dp && (p.dp === "on") !== (S.dp === true)).length;
-  if (DP) out.push(`<p class="dp-note" data-dp="s5">${dpStatus(DP).s5}</p>`);
-  else if (DP_END && DP_STOPS.includes(DP_END.why) && dpCounts().need) out.push(`<p class="dp-note">입체로 만들다 멈췄어요. 2단계 '사진'에서 이어서 만들 수 있어요.</p>`);
-  else if (!DP_ASK && dpCounts().done) out.push(`<p class="dp-note sub">재생하면서 번갈아 눌러 보면 차이가 보여요.</p>`);   // 멈춘 그림에서는 차이가 거의 안 보여요 (12/15 UX 검수)
-  if (sep && (S.dp === true || PH.some(p => p.dp === "on"))) out.push(`<p class="dp-note sub">따로 고른 사진 ${sep}장은 고른 대로 보여요.</p>`);
-  return out.join("");
-}
-function dpS5Notes(){ const el = app.querySelector("#dps5n"); if (el) el.innerHTML = dpS5NotesHtml(); }
-function dpS5Draw(){
-  const el = app.querySelector("#dps5"); if (!el) return;
-  el.innerHTML = dpS5(); dpS5Bind();
-  const ask = app.querySelector("#dpask"); if (ask) { ask.innerHTML = dpAskHtml(); dpAskBind(); }
-}
-function dpS5Bind(){
-  const q = s => app.querySelector(s);
-  app.querySelectorAll("#dpsw5 button").forEach(b => b.onclick = () => {
-    const v = b.dataset.v === "1";
-    if (!v) { DP_ASK = ""; DP_THEN_MAKE = false; if (S.dp === true) { S.dp = false; save(); } dpS5Draw(); dpRedraw(); return; }   // 묻던 것('make'·'wait')도 닫아요: '그대로'면 기다릴 것이 없어요 (12/15 UX 2차)
-    if (S.dp === true) return;
-    if (DP || !PH.some(dpNeedIf) || (dpHave() && DP_EP !== "none")) { S.dp = true; save(); DP_ASK = ""; dpKick(null, "more"); dpS5Draw(); dpRedraw(); return; }   // 다 됐거나 모델이 있으면 바로
-    DP_ASK = "s5"; dpS5Draw();   // 처음이면 바로 아래 받기 안내 (묻지 않고 받지 않아요)
-  });
-  if (q("#dps5go")) q("#dps5go").onclick = () => { DP_ASK = ""; S.dp = true; save(); DP_END = null; dpStart("all"); dpS5Draw(); dpRedraw(); };
-  if (q("#dps5no")) q("#dps5no").onclick = () => { DP_ASK = ""; dpS5Draw(); };
-}
-// 사진 움직임을 '입체로'로 바꾸면 깊이 지도를 만들어야 할 사진 (S.dp와 상관없이)
-const dpNeedIf = p => DEPTH_ON && !p.vid && !cutOn(p) && p.dp !== "off" && !p.dmap && (DP_FAILS[p.id] || 0) < 2;
-// 미리 보기를 지금 자리에서 다시 그려요 (켜고 끄기는 그릴 때 보는 값이라 다시 풀지 않아요)
-function dpRedraw(){ if (PLAYER && !PLAYER.playing) PLAYER.seek(PLAYER.time()); dpS5Notes(); const fx = app.querySelector("[data-dp='fx']"); if (fx) { const n = dpCounts().on; fx.textContent = n ? `입체 ${n}장 · ` : ""; } }
-// '동영상 만들기'를 눌렀는데 아직 만드는 중 (D-64)
-function dpAskHtml(){
-  if (DP_ASK === "make" && DP) { const c = dpCounts(), s = dpStatus(DP); return `<div class="dp-ask"><p>아직 입체로 만드는 중이에요 (<span data-dp="ask">${s.n} / ${s.tot}장 · ${s.lt.replace("약 ", "약\u00a0")}</span>).</p>
-    <div class="dp-two"><button type="button" class="btn go" id="dpthen">다 되면 만들기</button><button type="button" class="btn ghost" id="dpnow">지금 만들기</button></div>
-    <p class="dp-sub">지금 만들면 다 된 <span data-dp="askon">${c.on}</span>장만 입체로 움직여요.</p></div>`; }
-  if (DP_ASK === "wait" && DP) { const s = dpStatus(DP); return `<div class="dp-ask"><p>다 되면 바로 동영상 만들기를 시작해요. 화면을 켠 채로 이 화면에서 기다려 주세요.</p>
-    <p class="dp-st" role="status" data-dp="st">${s.st}</p><div class="dp-prog${s.pct == null ? " wait" : ""}" data-dp="bar"><div${s.pct == null ? "" : ` style="width:${(s.pct * 100).toFixed(1)}%"`}></div></div>
-    <button type="button" class="btn ghost" id="dpnow">지금 만들기</button></div>`; }
-  return "";
-}
-function dpAskBind(){
-  const q = s => app.querySelector(s);
-  if (q("#dpthen")) q("#dpthen").onclick = () => { DP_THEN_MAKE = true; DP_ASK = "wait"; if (DP) dpWakeOn(DP); dpS5Draw(); dpAskShow(); };
-  if (q("#dpnow")) q("#dpnow").onclick = () => { DP_THEN_MAKE = false; DP_ASK = ""; dpStop("make"); dpS5Draw(); makeIt(); };
-}
-
-// 묻는 칸을 아래에 붙어 있는 버튼 줄(.navbar)에 가리지 않는 자리까지 올려 보여요 (12/15 UX 검수: scrollIntoView만으로는 버튼 줄 뒤에 숨었어요)
-function dpAskShow(){
-  const a = app.querySelector("#dpask .dp-ask"); if (!a) return;
-  const nb = app.querySelector(".navbar"), r = a.getBoundingClientRect(), low = innerHeight - (nb ? nb.offsetHeight : 0) - 12;
-  const dy = r.bottom > low ? Math.min(r.bottom - low, r.top - 12) : r.top < 12 ? r.top - 12 : 0;
-  if (dy) window.scrollBy({ top: dy, behavior: reduce ? "auto" : "smooth" });
-}
-
-// ----- AI 모델 칸 (A13): 두 모델을 한 칸에, 버튼 하나로 둘 다 지워요 (지금 '인물만 오려 내기' 칸 자리) -----
-function aiBox(where){
-  if (CUT || DP) return "";
-  const rows = [];
-  if (DP_SAVED && (DP_SAVED.gpu || DP_SAVED.cpu)) rows.push(["입체로 움직이기", DP_SAVED.gpu ? DP_MODEL.gpu.mb : DP_MODEL.cpu.mb]);
-  if (CUTOUT_ON && CUT_SAVED) rows.push(["인물만 오려 내기", CUT_MODEL.mb]);
-  if (!rows.length) return CUT_GONE === "ok" || DP_GONE === "ok" ? `<div class="cut-model"><p class="cut-gone" role="status">✓ 휴대폰에서 AI 모델을 지웠어요. 입체 사진·오려 낸 사진은 그대로 남아 있어요. 다시 쓰면 새로 받아요.</p></div>` : "";
-  return `<div class="cut-model">
-      <p class="mm-t">이 휴대폰에 저장된 AI 모델</p>
-      <ul class="mm-l">${rows.map(([t, mb]) => `<li>${t}<span>${mb}MB</span></li>`).join("")}</ul>
-      <p class="pt-hint">다 쓴 뒤에는 지워서 휴대폰 공간을 비워 주세요. 이미 만든 입체 사진·오려 낸 사진은 그대로 남아요.</p>
-      <button type="button" class="cut-wipe" id="cutwipe">${IC.trash16}AI 모델 지우기 (${rows.reduce((s, r) => s + r[1], 0)}MB)</button>
-      ${CUT_GONE === "fail" || DP_GONE === "fail" ? `<p class="cut-err">지우지 못했어요. 다시 눌러 주세요.</p>` : ""}
-    </div>`;
-}
-function aiBind(redraw){
-  const b = app.querySelector("#cutwipe"); if (!b) return;
-  b.onclick = async () => {
-    b.disabled = true; b.textContent = "지우는 중…";
-    if (CUT_SAVED) await cutWipe();
-    await dpWipe();
-    const [cv, dv] = [await cutSaved(), await dpSavedCheck()];
-    CUT_SAVED = cv === true; DP_SAVED = dv;
-    const left = CUT_SAVED || !!(dv && (dv.gpu || dv.cpu));
-    CUT_GONE = DP_GONE = left ? "fail" : "ok";
-    redraw();
-  };
-}
-
 // ===== 글 =====
 const tpl = () => TEMPLATES.find(x => x.key === S.tpl) || TEMPLATES[0];
 // 사귄 날로 채우는 말: {만난해} 2019 · {연애} 5년(1년 안 되면 8개월) · {일수} 1,234 (사귄 날부터 예식 날까지, 예식 날을 안 쓰면 오늘까지)
@@ -1660,8 +664,6 @@ window.addEventListener("popstate", e => {
   render(); window.scrollTo(0, 0);
 });
 function render(){
-  if (DEPTH_ON && S.step !== 2) DP_OPEN = false;   // 입체 칸: 다른 단계에 다녀오면 다시 접힌 줄로 (12/15)
-  if (DEPTH_ON && DP_THEN_MAKE && S.step !== 5) { DP_THEN_MAKE = false; if (DP_ASK === "wait") DP_ASK = ""; DP_THEN_OFF = true; }   // 5단계를 떠나면 '다 되면 만들기'는 취소 — 다음 화면 위에 한 줄로 알려요 (12/15 QA #6)
   const f = [home, stepTpl, stepPhotos, stepWords, stepMusic, stepMake, done][S.step || 0] || home;
   if (f !== home) { document.body.classList.remove("is-cover"); app.className = "wrap"; }
   f();
@@ -1669,11 +671,10 @@ function render(){
 // ===== 새 기능 알림 (11/9): 첫 화면과 단계 화면 위에 작게. 닫으면 이 휴대폰에서 다시 안 보여요 — 예전에 링크를 받은 분도 새 기능을 알 수 있게 =====
 // 다음 업데이트 때는 v를 바꾸고 글을 고치면 다시 한 번 보여요. 만들던 단계로 바로 들어가는 분은 첫 화면을 안 거치니 단계 화면(topBar)에도 넣어요
 // 11/11 손질: 긴 글 한 덩어리 대신 ① 첫 화면에는 기능마다 그림 + 한 줄(뭐가 좋은지) ② 단계 화면에는 한 줄짜리 띠 → 누르면 안내 창(어떻게 쓰는지 + "○단계에서 해 보기")
-const NEWS = { v: DEPTH_ON ? "v4-1" : CUTOUT_ON ? "v3-1" : "v2-3", title: "새 기능" };   // 개수는 안 적어요: 릴스 대본은 "네 가지 + 영상 길이"라서 숫자가 어긋나 보여요 (11/11 사회자님 "추천대로")   // 1차(11/9): "duo-1" 한 장면에 사진 두 장, 2차 초안(11/10): "v2-1" 글 한 덩어리
+const NEWS = { v: CUTOUT_ON ? "v3-1" : "v2-3", title: "새 기능" };   // 개수는 안 적어요: 릴스 대본은 "네 가지 + 영상 길이"라서 숫자가 어긋나 보여요 (11/11 사회자님 "추천대로")   // 1차(11/9): "duo-1" 한 장면에 사진 두 장, 2차 초안(11/10): "v2-1" 글 한 덩어리
 // k: 그림(IC), step: 그 기능이 있는 단계, good: 뭐가 좋은지, how: 어떻게 쓰는지 (사회자님 문구 검토 대상)
 const FEATS = [
-  ...(DEPTH_ON ? [{ k: "cube", step: 2, dp: true, name: "입체로 움직이기", good: "사람은 앞으로, 배경은 뒤로. 사진이 입체처럼 천천히 움직여요.", get how(){ return `사진을 넣으면 사진 목록 위에 '사진 전부 입체로'가 생겨요. 처음 한 번만 ${dpModelObj()} 받아요.`; } }] : []),   // 12/15, DEPTH_ON일 때만 맨 위에 (안내 창 안에서는 예시가 움직여요)
-  ...(CUTOUT_ON ? [{ k: "person", step: 2, name: "인물만 오려 내기", good: "배경을 지우고 사람만 남겨요. 배경이 어수선한 사진도 깔끔해져요.", how: DEPTH_ON ? "사진을 누르고 '인물만'을 눌러요. 마음에 안 들면 '그대로'를 누르면 돼요." : "사진을 누르고 '인물만 오려 내기'를 눌러요. 마음에 안 들면 '원래 사진'을 누르면 돼요." }] : []),   // 11/25, CUTOUT_ON일 때만 (공개하면 알림도 같이 켜져요)
+  ...(CUTOUT_ON ? [{ k: "person", step: 2, name: "인물만 오려 내기", good: "배경을 지우고 사람만 남겨요. 배경이 어수선한 사진도 깔끔해져요.", how: "사진을 누르고 '인물만 오려 내기'를 눌러요. 마음에 안 들면 '원래 사진'을 누르면 돼요." }] : []),   // 11/25, CUTOUT_ON일 때만 (공개하면 알림도 같이 켜져요)
   { k: "beat", step: 4, name: "박자에 맞춰 넘기기", good: "노래 박자에 사진이 착착 바뀌어요.", how: "음악을 넣으면 저절로 켜져요. 내 사진으로 미리 느껴 볼 수 있어요." },
   { k: "clip", step: 2, name: "폰 영상 넣기", good: "움직이는 장면이 3~5초씩 들어가요.", how: "'영상 넣기'를 누르면 바로 들어가요. 긴 영상은 쓸 부분만 골라요." },
   { k: "duo", step: 2, name: "한 장면에 사진 두 장", good: "어릴 적 사진을 하트·원 프레임에 나란히 놓을 수 있어요.", how: "사진을 누르고 '두 장'에서 묶어요. 모양은 '프레임'에서 골라요(한 장에도 돼요)." },
@@ -1685,8 +686,7 @@ const newsSeen = () => { try { return localStorage.getItem(NEWS_KEY) === NEWS.v;
 const newsDone = () => { try { localStorage.setItem(NEWS_KEY, NEWS.v); } catch (x) {} const n = app.querySelector(".news.slim"); if (n) n.remove(); };
 const newsBar = () => newsSeen() ? "" : `<div class="news slim" role="status"><button type="button" id="newsopen"><span class="new">NEW</span><b>${esc(NEWS.title)}</b><span class="more">어디 있는지 보기 ›</span></button><button type="button" id="newsx" aria-label="알림 닫기">×</button></div>`;
 // 첫 화면: 시작 버튼 아래에 늘 보여요 (처음 온 분에게는 "이런 것도 돼요" 목록)
-const newsCard = () => { const li = f => `<li>${IC[f.k]}<p><b>${esc(f.name)}</b>${esc(f.good)}</p></li>`;   // 입체로 움직이기(12/15)는 따로 맨 위 목록 하나로 (뒤 목록의 첫 줄 모양이 그대로이게)
-  return `<div class="news list"><p class="news-h"><span class="new">NEW</span><b>${esc(NEWS.title)}</b></p>${FEATS.some(f => f.dp) ? `<ul class="feats dp-feat">${FEATS.filter(f => f.dp).map(li).join("")}</ul>` : ""}<ul class="feats">${FEATS.filter(f => !f.dp).map(li).join("")}</ul></div>`; };
+const newsCard = () => `<div class="news list"><p class="news-h"><span class="new">NEW</span><b>${esc(NEWS.title)}</b></p><ul class="feats">${FEATS.map(f => `<li>${IC[f.k]}<p><b>${esc(f.name)}</b>${esc(f.good)}</p></li>`).join("")}</ul></div>`;
 // 새 기능 안내 창: 기능마다 그림 · 뭐가 좋은지 · 어떻게 쓰는지 · 그 단계로 가는 버튼. 닫기 = 뒤로 가기 (사진 편집 창과 같은 방식)
 let JUMP = null;   // 안내 창을 닫고 갈 단계
 function jump(k){
@@ -1702,11 +702,10 @@ function openGuide(){
   box.className = "editor guide"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "새 기능 안내");
   box.innerHTML = `<div class="in">
     <div class="ed-top"><b>${esc(NEWS.title)}</b><button type="button" class="text-btn" id="gdx">닫기</button></div>
-    ${FEATS.map(f => `<div class="feat${f.dp ? " dp-feat" : ""}">${IC[f.k]}<div><b>${esc(f.name)}</b><p class="good">${esc(f.good)}</p>${f.dp ? dpPvBox("ex") : ""}<p class="how">${esc(f.how)}</p>
+    ${FEATS.map(f => `<div class="feat">${IC[f.k]}<div><b>${esc(f.name)}</b><p class="good">${esc(f.good)}</p><p class="how">${esc(f.how)}</p>
       <button type="button" class="btn ghost" data-jump="${f.step}">${f.step}단계 '${STEP_NAMES[f.step - 1]}'에서 해 보기</button></div></div>`).join("")}
     <button type="button" class="btn main" id="gdok">닫기</button></div>`;
   document.body.appendChild(box); document.body.style.overflow = "hidden";
-  if (DEPTH_ON) dpMount(box);   // 입체로 움직이기 예시가 안내 창 안에서 움직여요 (12/15)
   history.pushState({ step: S.step, ed: 1 }, "");
   let over = false;
   const finish = () => { if (over) return; over = true; box.remove(); document.body.style.overflow = ""; };
@@ -1725,7 +724,7 @@ app.addEventListener("click", e => {   // 화면을 다시 그려도 되게 한 
 });
 // 위쪽 단계 줄: 지금 어디인지 이름으로 보이고, 누르면 그 단계로 가요 (전에는 "2 / 5" 숫자뿐이라 앞뒤 단계에 뭐가 있는지 알 수 없었어요)
 const STEP_NAMES = ["템플릿", "사진", "글", "음악", "만들기"];
-const topBar = n => `<nav class="steps" aria-label="만드는 순서">${STEP_NAMES.map((s, i) => `<button type="button" data-go="${i + 1}" class="${i + 1 === n ? "on" : i + 1 < n ? "done" : ""}"${i + 1 === n ? ' aria-current="step"' : ""}><i>${i + 1}</i><span>${s}</span></button>`).join("")}</nav>${(DEPTH_ON && dpBand(n)) || newsBar()}${DEPTH_ON ? dpThenOffHtml() : ""}`;
+const topBar = n => `<nav class="steps" aria-label="만드는 순서">${STEP_NAMES.map((s, i) => `<button type="button" data-go="${i + 1}" class="${i + 1 === n ? "on" : i + 1 < n ? "done" : ""}"${i + 1 === n ? ' aria-current="step"' : ""}><i>${i + 1}</i><span>${s}</span></button>`).join("")}</nav>${newsBar()}`;
 const navBar = (prev, next, dis) => `<div class="navbar"><button class="btn ghost" id="prev">${prev}</button><button class="btn main" id="next"${dis ? " disabled" : ""}>${next}</button></div><p class="msg" id="msg" role="status"></p>`;
 function bindNav(next){ $("#prev").onclick = () => history.back(); if (next) $("#next").onclick = next; }
 const say = (t, id = "#msg") => { const m = $(id); if (m) m.textContent = t; };
@@ -1787,7 +786,6 @@ function home(){
   if ($("#start")) $("#start").onclick = async () => {
     if (started && !armed) { armed = true; say("만들던 사진과 글이 지워져요. 한 번 더 누르면 새로 시작해요."); return; }
     if (started) {
-      if (DEPTH_ON) dpAbort();   // 만들던 입체도 그만둬요 (12/15)
       PH.forEach(p => { URL.revokeObjectURL(p.url); if (p.cutUrl) URL.revokeObjectURL(p.cutUrl); }); PH = []; MINE = null; dropMineUrl(); AUD = { key: "", buf: null };
       await DB.clear();
       S = fresh(); save();
@@ -1921,7 +919,6 @@ async function busyDo(fn){
   ADDING = true; lockPhotos();
   let msg = "";
   try { msg = await fn(); } catch (e) { msg = "이 파일은 열 수 없어요."; } finally { ADDING = false; }
-  if (DEPTH_ON) dpKick();   // 바꾸거나 넣은 사진도 입체로 (모델이 저장돼 있을 때만, 12/15)
   if (S.step === 2) { stepPhotos(); if (msg) say(msg, $("#ptmsg") ? "#ptmsg" : "#busy"); }
 }
 function stepPhotos(){
@@ -1963,38 +960,36 @@ function stepPhotos(){
     <p class="sub">넣은 순서대로 영상에 나와요.</p>
     <div class="adds">
       <label class="btn main add"><input type="file" id="pick" accept="image/*" multiple>${IC.photo}<span>사진 넣기</span></label>
-      <label class="btn ghost add"><input type="file" id="pickv" accept="video/*" multiple>${IC.clip}<span>영상 넣기</span>${NEWOLD}</label>
+      <label class="btn ghost add"><input type="file" id="pickv" accept="video/*" multiple>${IC.clip}<span>영상 넣기</span>${NEWTAG}</label>
     </div>
     <p class="note addnote">영상은 3~5초가 들어가요. 소리는 빼고, 배경 음악만 나와요.</p>
     <p class="busy" id="busy" role="status"></p>
     ${PH.length ? `<div class="count-line"><span>${nv ? `사진 ${PH.length - nv}장 · 영상 ${nv}개` : `사진 ${PH.length}장`}${PH.length >= MAX_PHOTOS ? " (최대)" : ""}${SC.length < PH.length ? ` · 장면 ${SC.length}개` : ""}</span><span>${guess(PH.length)}</span></div>
-    ${PH.length >= 2 ? `<div class="sortrow"><button type="button" class="chip" id="sortd">${IC.sort}<span>찍은 날짜순으로 정렬</span>${NEWOLD}</button>${UNDO ? `<button class="text-btn" id="unsort">정렬 되돌리기</button>` : ""}</div>` : ""}
-    ${DEPTH_ON ? dpCard() : ""}
+    ${PH.length >= 2 ? `<div class="sortrow"><button type="button" class="chip" id="sortd">${IC.sort}<span>찍은 날짜순으로 정렬</span>${NEWTAG}</button>${UNDO ? `<button class="text-btn" id="unsort">정렬 되돌리기</button>` : ""}</div>` : ""}
     ${!cur && !tipSeen() ? `<p class="tip">${IC.tap}<span><b>사진을 눌러 보세요.</b> 순서를 바꾸고, 위치·크기를 맞추고, 두 장을 한 장면에 묶을 수 있어요.${CUTOUT_ON ? " 인물만 오려 낼 수도 있어요." : ""}</span></p>` : ""}`
     : `<div class="empty">
       <p class="empty-h">${esc(guess(0))}</p>
       <ul class="feats">
         <li>${IC.tap}<p><b>넣은 뒤 사진을 누르면</b>순서를 바꾸고, 위치·크기를 맞추고, 글을 넣을 수 있어요.</p></li>
         <li>${IC.duo}<p><b>두 장 묶기 · 프레임</b>두 장을 한 장면에 묶고, 하트·원 같은 프레임에 넣을 수 있어요.</p></li>
-        <li>${IC.sort}<p><b>찍은 날짜순 정렬</b>옛날 사진부터 차례로, 버튼 하나로 줄 세워요.</p></li>${DEPTH_ON ? `
-        <li class="dp-feat">${IC.cube}<p><b>입체로 움직이기${NEWTAG}</b>사람은 앞으로, 배경은 뒤로 천천히 움직여요. 사진을 넣으면 목록 위에서 켜요.</p></li>` : ""}${CUTOUT_ON ? `
+        <li>${IC.sort}<p><b>찍은 날짜순 정렬</b>옛날 사진부터 차례로, 버튼 하나로 줄 세워요.</p></li>${CUTOUT_ON ? `
         <li>${IC.person}<p><b>인물만 오려 내기${NEWTAG}</b>배경을 지우고 사람만 남겨요. 배경이 어수선한 사진도 깔끔해져요.</p></li>` : ""}
       </ul></div>`}
-    <div class="photos${MOVING ? " moving" : ""}">${PH.map((p, i) => `<button data-i="${i}" class="${i === SEL ? "on " : ""}${pairOf(i)}${cutOn(p) ? " ct" : ""}${DEPTH_ON && DP && DP.pid === p.id ? " dpnow" : ""}"${cutOn(p) ? ` style="--cb:${cutBack(PH[sceneOf(i)[0]])}"` : ""} aria-label="${i + 1}번 ${p.vid ? "영상" : "사진"}${pairOf(i) ? " (한 장면에 두 장)" : ""}${cutOn(p) ? " (인물만 오려 냄)" : ""}${DEPTH_ON && dpEff(p) ? " (입체)" : ""}"><img src="${cutShown(p)}" alt=""><span class="no">${i + 1}</span>${pairOf(i) ? `<span class="pr">2장</span>` : p.vid ? `<span class="pr vd">▶ ${Math.round(p.vid.len)}초</span>` : ""}${p.caption ? `<span class="tag">글</span>` : edited(p) ? `<span class="tag">✎</span>` : ""}${DEPTH_ON && dpEff(p) ? dpBadge() : ""}</button>`).join("")}</div>
+    <div class="photos${MOVING ? " moving" : ""}">${PH.map((p, i) => `<button data-i="${i}" class="${i === SEL ? "on " : ""}${pairOf(i)}${cutOn(p) ? " ct" : ""}"${cutOn(p) ? ` style="--cb:${cutBack(PH[sceneOf(i)[0]])}"` : ""} aria-label="${i + 1}번 ${p.vid ? "영상" : "사진"}${pairOf(i) ? " (한 장면에 두 장)" : ""}${cutOn(p) ? " (인물만 오려 냄)" : ""}"><img src="${cutShown(p)}" alt=""><span class="no">${i + 1}</span>${pairOf(i) ? `<span class="pr">2장</span>` : p.vid ? `<span class="pr vd">▶ ${Math.round(p.vid.len)}초</span>` : ""}${p.caption ? `<span class="tag">글</span>` : edited(p) ? `<span class="tag">✎</span>` : ""}</button>`).join("")}</div>
     ${!cur ? "" : MOVING ? `<div class="photo-tools">${head}
       <div class="pt-two"><button class="btn ghost" id="mvend"${q === SC.length - 1 ? " disabled" : ""}>맨 뒤로 보내기</button><button class="btn ghost" id="mvno">그만두기</button></div></div>`
-    : `<div class="photo-tools">${head}${DEPTH_ON && !isV ? dpLook(SEL, PH[cur[0]]) : CUTOUT_ON && !isV ? cutCard(SEL, PH[cur[0]]) : ""}
+    : `<div class="photo-tools">${head}${CUTOUT_ON && !isV ? cutCard(SEL, PH[cur[0]]) : ""}
       <div class="pt-bar">
         <button type="button" id="edit">${IC.edit}<span>편집</span></button>
         <button type="button" data-tab="order"${tab("order")}>${IC.order}<span>순서</span></button>
         <button type="button" data-tab="swap"${tab("swap")}>${IC.swap}<span>바꾸기</span></button>
-        <button type="button" data-tab="frame"${tab("frame")}>${FR_IC.heart}<span>프레임</span>${NEWOLD}</button>
+        <button type="button" data-tab="frame"${tab("frame")}>${FR_IC.heart}<span>프레임</span>${NEWTAG}</button>
         ${isV ? `<button type="button" data-tab="clip"${tab("clip")}>${IC.cut}<span>쓸 부분</span></button>` : `<button type="button" data-tab="duo"${tab("duo")}>${IC.duo}<span>두 장</span></button>`}
         <button type="button" id="rm"${pr ? ` aria-label="${SEL + 1}번 사진 빼기"` : ""}>${IC.trash}<span>${pr ? `<i class="lg">${SEL + 1}번 </i>` : ""}빼기</span></button>
       </div>
       ${pane}
       <p class="msg pt-msg" id="ptmsg" role="status"></p>
-    </div>`}${DEPTH_ON ? aiBox("list") : cutModelBox("list")}
+    </div>`}${cutModelBox("list")}
     <p class="safe">${LOCK}<span>${SAFE}</span></p>
     ${navBar("이전", "다음: 글 넣기", PH.length === 0)}`;
   $("#pick").onchange = $("#pickv").onchange = e => addPhotos(e.target.files);
@@ -2023,11 +1018,8 @@ function stepPhotos(){
   if ($("#join")) $("#join").onclick = () => { if (!canJoin) return; const i = joinAt; pairUp(i); TAB = "duo"; stepPhotos(); say(`${i + 1}·${i + 2}번 사진이 한 장면에 나와요. 배치를 골라 보세요.`, "#ptmsg"); };
   app.querySelectorAll("#ptlay button").forEach(b => b.onclick = () => { setDuo(PH[cur[0]], { lay: b.dataset.v, r: null, fp: null }); stepPhotos(); });
   app.querySelectorAll("#ptfr button").forEach(b => b.onclick = () => { setDuo(PH[cur[0]], { fr: b.dataset.v || null, fp: null }); stepPhotos(); });
-  if (DEPTH_ON) { dpCardBind(); if (cur && !isV && !MOVING) dpLookBind(SEL, PH[cur[0]]); aiBind(stepPhotos); dpFitTools(); }   // 입체로 움직이기 (12/15): 목록 위 칸 · 사진 하나 '그대로 | 입체로 | 인물만' · AI 모델 칸 (두 모델 같이)
-  else {
   if (CUTOUT_ON && cur && !isV && !MOVING) cutCardBind(SEL, PH[cur[0]]);   // 인물만 오려 내기 칸 (11/25)
   cutModelBind(stepPhotos);   // 저장된 AI 모델 지우기 (모델을 받아 뒀을 때만 칸이 있어요)
-  }
   // 순서 바꾸기는 장면 단위예요 (두 장 장면은 둘이 같이 움직여요)
   const move = d => {
     const t = q + d; if (q < 0 || t < 0 || t >= SC.length) return;
@@ -2078,7 +1070,7 @@ function stepPhotos(){
   if ($("#mvr")) $("#mvr").onclick = () => move(1);
   if ($("#rm")) $("#rm").onclick = () => {
     if (pr) { if (SEL === cur[0]) PH[SEL].pair = false; else unpair(cur[0]); }   // 짝이던 사진은 한 장으로 남아요
-    const [p] = PH.splice(SEL, 1); URL.revokeObjectURL(p.url); DB.del("ph:" + p.id); DB.del("pm:" + p.id); if (p.vid) DB.del("cl:" + p.id); if (p.cut) cutForget(p, true); if (DEPTH_ON) dpForget(p); UNDO = null;
+    const [p] = PH.splice(SEL, 1); URL.revokeObjectURL(p.url); DB.del("ph:" + p.id); DB.del("pm:" + p.id); if (p.vid) DB.del("cl:" + p.id); if (p.cut) cutForget(p, true); UNDO = null;
     SEL = Math.min(SEL, PH.length - 1); normalize(); saveOrder(); stepPhotos();
   };
   if ($("#unpair")) $("#unpair").onclick = () => { unpair(cur[0]); stepPhotos(); say(`${cur[0] + 1}번과 ${cur[1] + 1}번 사진이 한 장씩 따로 나와요.`, "#ptmsg"); };
@@ -2105,7 +1097,6 @@ async function replacePhoto(i, file){
   if (old.vid) DB.del("cl:" + old.id);   // 영상을 사진으로 바꾸면 클립은 지워요
   Object.assign(old, { bytes: p.bytes, thumbBytes: p.thumbBytes, w: p.w, h: p.h, taken: p.taken, vid: null, clip: null, src: null, url: URL.createObjectURL(jpg(p.thumbBytes)), meta: null });
   if (old.cut) cutForget(old);   // 오려 낸 것은 바꾼 사진과 안 맞으니 지워요 (11/25)
-  if (DEPTH_ON) dpForget(old);   // 깊이 지도도 바꾼 사진과 안 맞아요 (12/15). 사진 하나에서 고른 것(dp)은 그대로
   DB.set("ph:" + old.id, { id: old.id, bytes: p.bytes, thumbBytes: p.thumbBytes, w: p.w, h: p.h, taken: p.taken });
   savePhoto(old);
 }
@@ -2113,18 +1104,16 @@ async function replacePhoto(i, file){
 function savePhoto(p){
   const r = { meta: p.meta || null, caption: p.caption || "", pair: !!p.pair, duo: p.duo || null };
   if (p.cut) r.cut = p.cut;   // 인물만 오려 내기 (11/25): 표시가 있는 사진에만 붙여요 (없는 사진의 기록은 전과 똑같아요)
-  if (p.dp) r.dp = p.dp;      // 입체로 움직이기 (12/15): 사진 하나에서 따로 고른 것이 있을 때만 (없는 사진의 기록은 전과 똑같아요)
   DB.set("pm:" + p.id, r);
 }
 const edited = p => !!(p.meta && (p.meta.z > 1.01 || Math.abs(p.meta.cx - .5) > .005 || Math.abs(p.meta.cy - .5) > .005 || (p.meta.fit && p.meta.fit !== "auto")));
-function editPhoto(start, o){   // o.play: 열자마자 '움직임 보기' (입체로 움직이기 12/15 — 인물만의 '움직임 크게 보기'에서, P3-5)
+function editPhoto(start){
   if (!PH[start]) return;
   const first = sceneOf(start);
   let i = first[0], act = first.length === 2 && start === first[1] ? 1 : 0;   // i: 장면의 앞 사진, act: 두 장 장면에서 지금 맞추는 칸(0 앞, 1 뒤)
   let mv = "photo";   // 손가락으로 움직일 것: photo 사진(칸 안에서) · frame 프레임(칸 자체) — 프레임을 골랐을 때만 (11/11)
   let P = null, M = null, seg = null, raf = 0, saveT = 0, edgeT = 0;
   let edCutNow = null;   // 인물만 오려 내기 칸을 다시 그리는 것 (11/25)
-  let edPlay = null, edPlayed = false, edKeep = false;   // 입체로 움직이기 (12/15): 위 화면에서 이 장면을 움직여 보는 중 { raf }
   const T = tpl(), [W, H] = Movie.size(S.ratio, "720"), tall = H > W, touches = new Map();
   let bank = Movie.bank(PH);
   const box = document.createElement("div");
@@ -2162,7 +1151,6 @@ function editPhoto(start, o){   // o.play: 열자마자 '움직임 보기' (입�
   // 지금 '사진 전체'(흐린 배경)로 보이는지: 직접 고른 경우, 또는 자동인데 사진과 칸 비율이 많이 다른 경우 (두 장 장면의 자동은 늘 꽉 채우기)
   const whole = g => { const m = PH[g.idx].meta || {}; if (m.fit === "whole") return true; if (m.fit === "cover" || two() || fr() || !T.autoFit) return false; const ar = g.ph.w / g.ph.h, br = g.bw / g.bh; return Math.max(ar / br, br / ar) > 1.45; };
   function draw(){
-    if (edPlay) edPlayStop();   // 맞추기 시작하면 움직임 보기는 멈춰요 (멈춘 그림 위에서 맞춰요)
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {
       const c = box.querySelector("canvas");
@@ -2183,27 +1171,6 @@ function editPhoto(start, o){   // o.play: 열자마자 '움직임 보기' (입�
         x.lineWidth = lw; x.strokeStyle = "#fff"; x.strokeRect(bx + lw, by + lw, bw - 2 * lw, bh - 2 * lw); x.restore();
       }
     });
-  }
-  // '▶ 움직임 보기'(A9, 12/15): 이 장면을 영상과 같은 속도로 되풀이 (장면이 넘어가는 앞뒤는 빼고) → '■ 멈추기'
-  function edPlayStop(){ if (!edPlay) return; cancelAnimationFrame(edPlay.raf); edPlay = null; const b = box.querySelector("#edplay"); if (b) b.innerHTML = `${PLAY}<span>움직임 보기</span>`; }   // 멈춘 장면은 부른 쪽이 draw()로
-  function edPlayStart(){
-    const c = box.querySelector("canvas"), b = box.querySelector("#edplay");
-    if (!c || !M || !seg || !b) return;
-    cancelAnimationFrame(raf);
-    const xf = (P && P.xf) || T.xf || 0, pad = Math.max(seg.dur * .1, xf), a = seg.start + pad, len = seg.dur - 2 * pad;
-    if (len <= .2) return;
-    const run = { raf: 0 }, t0 = performance.now();
-    edPlay = run;
-    b.innerHTML = `<i class="sq" aria-hidden="true"></i><span>멈추기</span>`;
-    const tick = now => {
-      if (edPlay !== run) return;
-      if (!c.isConnected) { edPlay = null; return; }
-      const x = c.getContext("2d", { alpha: false });
-      x.setTransform(c.width / W, 0, 0, c.width / W, 0, 0);
-      Movie.frame(x, a + ((now - t0) / 1000) % len, M);
-      run.raf = requestAnimationFrame(tick);
-    };
-    run.raf = requestAnimationFrame(tick);
   }
   function replan(){
     const d = data();
@@ -2228,10 +1195,10 @@ function editPhoto(start, o){   // o.play: 열자마자 '움직임 보기' (입�
     const fm = F && mv === "frame";   // 프레임을 움직이는 중: 사진 맞추기 칸은 숨기고 프레임 크기 칸을 보여요
     box.innerHTML = `<div class="in">
       <div class="ed-top"><b>${isV ? "영상 편집" : "사진 편집"}</b><span class="count">${pr ? `${i + 1}·${i + 2}` : i + 1} / ${PH.length}</span><button type="button" class="btn main ed-ok" id="eddone2">완료</button></div>
-      <div class="ed-stage${tall ? " tall" : ""}"><canvas width="${W >= H ? 720 : 405}" height="${W >= H ? 405 : 720}"></canvas>${DEPTH_ON && !isV ? `<button type="button" class="dp-playbtn" id="edplay">${PLAY}<span>움직임 보기</span></button>` : ""}</div>
-      <p class="drag" id="edhint">${hint()}</p>${(CUTOUT_ON || DEPTH_ON) && !isV ? `
+      <div class="ed-stage${tall ? " tall" : ""}"><canvas width="${W >= H ? 720 : 405}" height="${W >= H ? 405 : 720}"></canvas></div>
+      <p class="drag" id="edhint">${hint()}</p>${CUTOUT_ON && !isV ? `
       <div class="ed-cut" id="edcutbox"></div>` : ""}
-      <p class="ed-label">${FR_IC.heart}프레임${NEWOLD}<span>${isV ? "영상" : "사진"}이 이 모양이 돼요</span></p>
+      <p class="ed-label">${FR_IC.heart}프레임${NEWTAG}<span>${isV ? "영상" : "사진"}이 이 모양이 돼요</span></p>
       <div class="frs" id="edfr">${FRS.map(([v, l]) => `<button type="button" data-v="${v}" class="${F === v ? "on" : ""}">${FR_IC[v]}<span>${l}</span></button>`).join("")}</div>
       ${F || C ? `<p class="ed-label">${F ? "" : "사람 뒤 "}바탕색<span id="edbgn">${esc(pal[bgi] ? pal[bgi].name : "")}</span></p>
       <div class="sws" id="edbg">${pal.map((c, k) => `<button type="button" data-k="${k}" class="${k === bgi ? "on" : ""}" style="--c:${c.c}" aria-label="바탕색 ${esc(c.name)}"></button>`).join("")}</div>${F ? `
@@ -2253,7 +1220,7 @@ function editPhoto(start, o){   // o.play: 열자마자 '움직임 보기' (입�
       ${isV ? `<button class="btn ghost" id="edreset">처음 위치로</button>`
         : `<div class="ed-nav"><label class="btn ghost add"><input type="file" id="edswap" accept="image/*"><span id="edswapl">${slot}다른 사진으로 바꾸기</span></label><button class="btn ghost" id="edreset">처음 위치로</button></div>`}
       ${pr ? `<button class="btn ghost" id="edsplit">두 사진을 한 장씩 따로 보이기</button>`
-        : isV ? "" : `<p class="ed-label">${IC.duo}한 장면에 두 장${NEWOLD}</p>
+        : isV ? "" : `<p class="ed-label">${IC.duo}한 장면에 두 장${NEWTAG}</p>
         <div class="ed-nav"><button class="btn ghost" id="edjoin"${canJoin ? "" : " disabled"}>${canJoin ? `다음 사진(${i + 2}번)과 묶기` : "다음 사진과 묶기"}</button><label class="btn ghost add${PH.length >= MAX_PHOTOS ? " off" : ""}"><input type="file" id="edpair" accept="image/*"${PH.length >= MAX_PHOTOS ? " disabled" : ""}>새 사진 넣어 묶기</label></div>`}
       <p class="msg" id="edmsg" role="status"></p>
     </div>`;
@@ -2274,25 +1241,8 @@ function editPhoto(start, o){   // o.play: 열자마자 '움직임 보기' (입�
       if (q$("#edcutstop")) q$("#edcutstop").onclick = () => cutStop();
       host.querySelectorAll("#edcut button").forEach(b => b.onclick = () => { if ((b.dataset.v === "1") === on) return; flush(); cutSet(p, b.dataset.v === "1"); CUT_MSG = null; bank.drop(k); shell(); });
     };
-    // 입체로 움직이기 (12/15): 원래 사진 | 오려 낸 사진 자리에 '이 사진은 영상에서 [그대로 | 입체로 | 인물만]' (A9)
-    const edLook = () => {
-      const host = q$("#edcutbox"); if (!host) return;
-      const k = cur(), p = PH[k], sl = two() ? (act ? "② " : "① ") : "", v = dpLookOf(p), mine = !!(CUT && CUT.pid === p.id);
-      const msg = CUT_MSG && CUT_MSG.pid === p.id && !CUT_MSG.ok ? `<p class="cut-err" role="status">${esc(CUT_MSG.text)}</p>` : "";
-      const wait = v === "dp" ? !p.dmap : v === "cut" ? !cutOn(p) : false;
-      const b = (key, ic, t) => `<button type="button" data-look="${key}" class="${v === key ? (wait ? "on wait" : "on") : ""}" aria-pressed="${v === key}">${ic}<span>${t}</span></button>`;
-      const pane = v === "cut" ? (mine ? cutRunHtml("edcutstop", false) : cutOn(p) ? "" : `${msg}<p class="cut-n">${LOCK}<span>${CUT || (DP && DP.pid) ? "다른 사진을 만드는 중이에요. 끝나면 누를 수 있어요." : `${cutFirst()} ${CUT_SAFE}`.trim()}</span></p><button type="button" class="btn go" id="edcutgo"${CUT || (DP && DP.pid) ? " disabled" : ""}>${sl}인물만 오려 내기</button>`) + dpLookPane(k, null, true)
-        : dpLookPane(k, null, true);
-      host.innerHTML = `<p class="ed-label">${sl}이 사진은 영상에서<span>${CUTOUT_ON ? "셋 중 하나" : "둘 중 하나"}</span></p>
-        <div class="look${CUTOUT_ON ? "" : " two"}" id="edlook" role="group" aria-label="이 사진은 영상에서">${b("flat", IC.photo, "그대로")}${b("dp", IC.cube, "입체로")}${CUTOUT_ON ? b("cut", IC.person, "인물만") : ""}</div>${pane}`;
-      host.querySelectorAll("#edlook [data-look]").forEach(x => x.onclick = () => { if (!dpLookSet(p, x.dataset.look)) return; edKeep = !!edPlay; flush(); bank.drop(k); shell(); });   // 움직임을 보던 중이면 바꾼 모습으로 계속 (그대로↔입체로 견주기)
-      if (q$("#edcutgo")) q$("#edcutgo").onclick = () => cutStart(p);
-      if (q$("#edcutstop")) q$("#edcutstop").onclick = () => cutStop();
-      if (q$("#dplgo")) q$("#dplgo").onclick = () => { if (!DP) { DP_END = DP_END && DP_END.why === "done" ? DP_END : null; dpStart("one", p); } };
-    };
-    edCutNow = DEPTH_ON ? edLook : edCut; edCutNow();
-    if (q$("#edplay")) q$("#edplay").onclick = () => { if (edPlay) draw(); else edPlayStart(); };   // 멈추기 = 맞추던 멈춘 장면으로 (draw가 멈춰요)
-    const syncSlot = () => { edCutNow(); const mm = PH[cur()].meta || {}; q$("#edzoom").value = mm.z || 1; syncFit(); q$("#edhint").textContent = hint(); q$("#edzl").textContent = `${act ? "② " : "① "}사진 크기`; q$("#edswapl").textContent = `${act ? "② " : "① "}다른 사진으로 바꾸기`; if (q$("#edfs")) { const f = (PH[i].duo && PH[i].duo.fp && PH[i].duo.fp[act]) || []; q$("#edfs").value = f[2] || 1; q$("#edfsl").textContent = `${act ? "② " : "① "}프레임 크기`; } };
+    edCutNow = edCut; edCut();
+    const syncSlot = () => { edCut(); const mm = PH[cur()].meta || {}; q$("#edzoom").value = mm.z || 1; syncFit(); q$("#edhint").textContent = hint(); q$("#edzl").textContent = `${act ? "② " : "① "}사진 크기`; q$("#edswapl").textContent = `${act ? "② " : "① "}다른 사진으로 바꾸기`; if (q$("#edfs")) { const f = (PH[i].duo && PH[i].duo.fp && PH[i].duo.fp[act]) || []; q$("#edfs").value = f[2] || 1; q$("#edfsl").textContent = `${act ? "② " : "① "}프레임 크기`; } };
     const slotAt = v => {   // 두 장 장면: 누른 자리의 칸 (큰+작은은 작은 사진 먼저)
       const R2 = duoR(); if (!R2) return -1;
       const inb = ([x, y, w, h]) => v.x >= x && v.x <= x + w && v.y >= y && v.y <= y + h;
@@ -2404,14 +1354,10 @@ function editPhoto(start, o){   // o.play: 열자마자 '움직임 보기' (입�
     await Movie.fonts(T, sampleText(data()));
     await bank.need(pr ? [i, i + 1] : [i], [i - 1, i + (pr ? 2 : 1)].filter(j => j >= 0 && j < PH.length));
     draw();
-    if (DEPTH_ON && o && o.play && !edPlayed && !reduce) { edPlayed = true; requestAnimationFrame(() => edPlayStart()); }   // '견주기'로 열었으면 바로 움직여요 (P3-5)
-    else if (DEPTH_ON && edKeep) { edKeep = false; requestAnimationFrame(() => edPlayStart()); }
   }
   ED = { close(){ flush(); if (PH[i]) savePhoto(PH[i]); bank.close(); box.remove(); document.body.style.overflow = ""; },   // 닫기는 뒤로 가기(전체 popstate)에서
     // 인물만 오려 내기가 시작되거나 끝났을 때 (11/25): 방금 오려 낸 사진(made)이 있으면 그 사진을 새로 풀어 화면째 다시, 아니면 그 칸만
-    cut(made){ if (made) { const k = PH.indexOf(made); if (k >= 0) bank.drop(k); shell(); } else if (edCutNow) edCutNow(); },
-    // 입체로 움직이기 (12/15): 깊이 지도가 막 생긴 사진(p)이 이 장면이면 풀어 둔 사진에 바로 붙여서 다시 그려요. 아니면 셋 중 하나 칸만
-    dp(p){ const k = p ? PH.indexOf(p) : -1; if (k >= 0 && (k === i || (two() && k === i + 1))) { const v = bank.get(k); if (v && !v.cut && !v.depth) { v.depth = p.dmap; v.dk = p; } draw(); } if (edCutNow) edCutNow(); } };
+    cut(made){ if (made) { const k = PH.indexOf(made); if (k >= 0) bank.drop(k); shell(); } else if (edCutNow) edCutNow(); } };
   shell();
 }
 
@@ -2440,7 +1386,6 @@ async function addPhotos(files){
       catch (e) { bad++; }
     }
   } finally { ADDING = false; }
-  if (DEPTH_ON) dpKick();   // 새로 넣은 사진도 입체로 (모델이 저장돼 있을 때만, 12/15)
   if (S.step !== 2) return;   // 그사이 다른 화면으로 갔으면 그 화면을 덮지 않아요
   if (clips && PH.length && PH[PH.length - 1].vid) { SEL = PH.length - 1; TAB = "order"; }   // 방금 넣은 영상을 골라 두고 '순서'를 열어 둬요: 맨 뒤에 들어가니 바로 자리를 옮길 수 있게
   stepPhotos();
@@ -2679,7 +1624,7 @@ function stepMusic(){
       ${MINE ? trackRow("mine", MINE.name, buf && S.track === "mine" ? `내가 고른 음악 · ${lenKo(D)}` : "내가 고른 음악", true) : ""}
       ${trackRow("", "음악 없이", "소리 없는 영상", false)}
     </div>
-    ${buf ? `<h3 class="sec ic">${IC.len}영상 길이${NEWOLD}</h3>
+    ${buf ? `<h3 class="sec ic">${IC.len}영상 길이${NEWTAG}</h3>
     <div class="lens" id="cutq">
       <button type="button" data-v="0" class="wide"><b>사진 수에 맞게</b><small>약 ${lenKo(nat)} · 기본</small></button>
       ${CUT_QUICK.map(([v, l, sm]) => `<button type="button" data-v="${v}"${D < v + .5 ? " disabled" : ""}><b>${l}</b><small>${sm}</small></button>`).join("")}
@@ -2694,7 +1639,7 @@ function stepMusic(){
       <label class="range" id="rowb" hidden><span>끝</span><input type="range" id="cutb" min="0" max="${D.toFixed(1)}" step="0.1" value="${c.b.toFixed(1)}" aria-label="구간 끝"${D <= CUT_MIN ? " disabled" : ""}></label>
       <button type="button" class="btn ghost cutplay" id="cutplay">${CUT_IDLE}</button>
     </div>
-    <h3 class="sec ic">${IC.beat}박자${NEWOLD}</h3>
+    <h3 class="sec ic">${IC.beat}박자${NEWTAG}</h3>
     <div class="panel beatbox">
       <label class="toggle sw"><span>노래 박자에 맞춰 사진 넘기기</span><input type="checkbox" id="beat"${S.beat !== false && clear ? " checked" : ""}${clear ? "" : " disabled"}></label>
       <p class="note" id="beatnote" style="margin:0"></p>
@@ -2817,13 +1762,11 @@ function seg(id, items, cur){
 }
 function stepMake(){
   const ia = Movie.inApp();
-  if (DEPTH_ON && (DP_ASK === "make" || DP_ASK === "s5")) DP_ASK = "";   // 묻던 것은 다시 열 때 접어요 (12/15)
   app.innerHTML = `${topBar(5)}
     <h2 class="title">미리 보고 만들기</h2>
     <div class="stage" id="stage"><canvas id="pv" width="16" height="9"></canvas><button class="playbtn" id="play" aria-label="재생">${PLAY}</button></div>
     <div class="scrub"><span id="cur">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="재생 위치"><span id="len">-:--</span></div>
-    <button class="btn ghost scene-edit" id="sceneEdit" disabled>지금 장면 편집하기</button>${DEPTH_ON ? `
-    <div id="dps5">${dpS5()}</div>` : ""}
+    <button class="btn ghost scene-edit" id="sceneEdit" disabled>지금 장면 편집하기</button>
     <div class="sum" id="facts"></div>
     <h3 class="sec">템플릿</h3>
     ${seg("tplseg", TEMPLATES.map(T => [T.key, esc(T.name)]), S.tpl)}
@@ -2833,7 +1776,6 @@ function stepMake(){
     <h3 class="sec">화질</h3>
     ${seg("q", [["720", "720p", "빠르게"], ["1080", "1080p", "식장용 추천"]], S.q)}
     ${ia ? `<div class="block-inapp"><b>${esc(ia)} 안에서는 저장할 수 없어요</b><p>${Movie.ANDROID ? "크롬" : "사파리"}에서 이 주소를 열어 다시 만들어 주세요.</p></div>` : ""}
-${DEPTH_ON ? `<div id="dpask">${dpAskHtml()}</div>` : ""}
     <div class="navbar"><button class="btn ghost" id="prev">이전</button><button class="btn main" id="make" disabled>동영상 만들기</button></div>
     <p class="msg" id="msg" role="status"></p>
     <p class="note">만드는 동안 화면을 켠 채로 이 화면에 있어 주세요. 다른 앱에 다녀오면 멈출 수 있어요.</p>`;
@@ -2846,7 +1788,6 @@ ${DEPTH_ON ? `<div id="dpask">${dpAskHtml()}</div>` : ""}
   });
   pick("tplseg", "tpl"); pick("ratio", "ratio"); pick("q", "q");
   $("#make").onclick = makeIt;
-  if (DEPTH_ON) { dpS5Bind(); dpAskBind(); }   // 사진 움직임 [그대로 | 입체로] · 만드는 중에 만들기 (12/15)
   preview();
 }
 let previewJob = 0;
@@ -2912,7 +1853,7 @@ async function preview(){
     // 영상 요약: 무엇이 어떻게 들어갔는지 줄마다, 바꾸고 싶으면 그 단계로 바로 (전에는 숫자가 한 줄에 이어져 있었어요)
     const row = (k, v, to) => `<div><span>${k}</span><b>${v}</b>${to ? `<button type="button" class="text-btn" data-go="${to}">바꾸기</button>` : ""}</div>`;
     $("#facts").innerHTML = row("길이", lenKo(P.total))
-      + row("사진", `${nv ? `사진 ${PH.length - nv}장 · 영상 ${nv}개` : `사진 ${PH.length}장`}${two ? ` · 장면 ${P.sc}개` : ""}<small>${DEPTH_ON ? `<span data-dp="fx">${dpCounts().on ? `입체 ${dpCounts().on}장 · ` : ""}</span>` : ""}한 ${two ? "장면" : "장"}에 약 ${P.avg ? `${(P.fast || P.avg).toFixed(1)}~` : ""}${P.per.toFixed(1)}초</small>`, 2)
+      + row("사진", `${nv ? `사진 ${PH.length - nv}장 · 영상 ${nv}개` : `사진 ${PH.length}장`}${two ? ` · 장면 ${P.sc}개` : ""}<small>한 ${two ? "장면" : "장"}에 약 ${P.avg ? `${(P.fast || P.avg).toFixed(1)}~` : ""}${P.per.toFixed(1)}초</small>`, 2)
       + row("음악", buf ? `${S.track === "mine" && MINE ? esc(MINE.name) : "음악"}<small>${part ? `${mmss(part.a)}부터 ${lenKo(mlen)} (고른 구간)` : `처음부터 ${lenKo(Math.min(mlen, P.total))}`}${P.bpm ? " · 박자에 맞춤" : ""}</small>` : "음악 없음", 4)
       + row("파일", `약 ${mb}MB`);
     const crash = lastCrash();
@@ -2979,12 +1920,8 @@ function overlay(job, W, H){
   };
 }
 async function makeIt(){
-  if (DEPTH_ON && DP && !DP.stop && !MAKING) {   // 아직 입체로 만드는 중 (D-64, 12/15)
-    if (dpPending(DP)) { DP_ASK = "make"; dpS5Draw(); dpAskShow(); return; }   // 영상에 쓰일 사진이 아직 남았으면 먼저 물어요
-    dpStop("make");   // 영상에 쓰일 사진은 다 됐어요('그대로'로 바꿨거나): 묻지 않고 멈추고 만들어요 (12/15 코드 검토 P1-1)
-  }
   // 화면 꺼짐 방지는 누른 바로 그 순간에 요청해요 (사파리는 누른 직후에만 허락해 줄 수 있어요)
-  const wake = (DEPTH_ON && dpWakeTake()) || (navigator.wakeLock ? navigator.wakeLock.request("screen").catch(() => null) : null);   // 입체로 '다 되면 만들기': 만들던 때 켜 둔 것을 이어받아요
+  const wake = navigator.wakeLock ? navigator.wakeLock.request("screen").catch(() => null) : null;
   const release = () => { [wake, job && job.wakeNow].forEach(x => Promise.resolve(x).then(w => w && !w.released && w.release()).catch(() => {})); };
   let job = null;
   if (!CUR || !PH.length) { release(); return; }
@@ -2992,7 +1929,6 @@ async function makeIt(){
   const { T, d, P, buf, W, H, cut } = CUR;
   stopAll();
   cutRest();   // 인물 오려 내기 워커가 쉬고 있으면 닫아 메모리를 비워요 (안 썼으면 아무 일도 없어요)
-  if (DEPTH_ON) dpRest();   // 입체 워커도 (12/15)
   if (RESULT) { URL.revokeObjectURL(RESULT.url); if (RESULT.info.poster) URL.revokeObjectURL(RESULT.info.poster); RESULT = null; }
   // 지난번에 만들다 페이지가 다시 열렸으면(메모리 부족일 수 있어요) 이번엔 메모리를 덜 쓰는 쪽으로
   const crash = lastCrash();
@@ -3042,7 +1978,7 @@ function done(){
       <a class="btn ${share ? "ghost" : "main"}" href="${url}" download="${esc(file.name)}">파일로 받기</a>
       <p class="msg" id="msg" role="status"></p>
     </div>
-    <div class="panel howto"><b>식장에 보낼 때</b><ol>${HOWTO.map(h => `<li>${esc(h)}</li>`).join("")}</ol></div>${DEPTH_ON ? aiBox("done") : cutModelBox("done")}
+    <div class="panel howto"><b>식장에 보낼 때</b><ol>${HOWTO.map(h => `<li>${esc(h)}</li>`).join("")}</ol></div>${cutModelBox("done")}
     <div class="btns" style="margin-top:18px">
       <button class="btn ghost" id="again">설정 바꿔서 다시 만들기</button>
       ${siteLink("flow", "btn ghost", "결혼식 식순표 만들기")}
@@ -3056,7 +1992,7 @@ function done(){
     catch (e) { if (!e || e.name !== "AbortError") say("공유 창을 열지 못했어요. '파일로 받기'를 눌러 주세요."); }
   };
   $("#again").onclick = () => history.back();
-  if (DEPTH_ON) aiBind(done); else cutModelBind(done);   // 저장된 AI 모델 지우기 (인물만 오려 내기를 썼을 때만 보여요, 11/25 · 입체 모델도 같이 12/15)
+  cutModelBind(done);   // 저장된 AI 모델 지우기 (인물만 오려 내기를 썼을 때만 보여요, 11/25)
 }
 
 // ===== 시작 =====
@@ -3064,7 +2000,6 @@ function done(){
   if (!OPEN && !QS.has("preview")) { soon(); return; }
   await restore();
   if (CUTOUT_ON) CUT_SAVED = await cutSaved();   // 인물만 오려 내기 (11/25): AI 모델을 이미 받아 뒀는지
-  if (DEPTH_ON) await dpInit();   // 입체로 움직이기 (12/15): parallax.js · 이 기기의 길 · 저장된 모델 · 지난번에 탭이 죽었는지 · 주인 없는 깊이 지도
   if (!TEMPLATES.some(t => t.key === S.tpl)) S.tpl = TEMPLATES[0].key;
   if (S.track && S.track !== "mine" && !LIST.some(t => t.id === S.track)) S.track = LIST.length ? LIST[0].id : "";
   if (S.track === "mine" && !MINE) S.track = "";
