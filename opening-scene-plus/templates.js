@@ -324,8 +324,12 @@ const TEMPLATES = [];
         K.backdrop(ctx, M, b, K.backOf(M, s.i), !!path);
         if (meta.fit === "whole") K.person(ctx, p, b, "stand", z); else K.person(ctx, p, b, "cover", (meta.z || 1) * z, meta.cx ?? .5, meta.cy ?? .5);
       }
-      else if (meta.fit === "whole") { const k = Math.min(b[2] / p.w, b[3] / p.h) * z, dw = p.w * k, dh = p.h * k; ctx.drawImage(p.img, b[0] + (b[2] - dw) / 2, b[1] + (b[3] - dh) / 2, dw, dh); }
-      else K.framed(ctx, p.img, b[0], b[1], b[2], b[3], (meta.z || 1) * z, meta.cx ?? .5, meta.cy ?? .5);
+      else {
+        // 입체로 움직이기 (12/15): 포스터 틀 안에서 천천히 다가가며 입체로. 못 그리거나 꺼져 있으면 아래 원래 줄 그대로
+        const D = K.deepOn && K.deepOn(p, s) ? { t: K.ease(life) - .5, dir: [0, 0], zin: true, z: .05 } : null;
+        if (meta.fit === "whole") { const k = Math.min(b[2] / p.w, b[3] / p.h) * z, dw = p.w * k, dh = p.h * k; if (!(D && Parallax.draw(ctx, p, [b[0] + (b[2] - dw) / 2, b[1] + (b[3] - dh) / 2, dw, dh], b, D, K.depthOpt(D)))) ctx.drawImage(p.img, b[0] + (b[2] - dw) / 2, b[1] + (b[3] - dh) / 2, dw, dh); }
+        else if (!(D && K.deep(ctx, p, b, (meta.z || 1) * z, meta.cx ?? .5, meta.cy ?? .5, D))) K.framed(ctx, p.img, b[0], b[1], b[2], b[3], (meta.z || 1) * z, meta.cx ?? .5, meta.cy ?? .5);
+      }
       ctx.restore();
     };
     if (s.j != null) {   // 두 장 장면: 포스터 틀 안을 나눠요

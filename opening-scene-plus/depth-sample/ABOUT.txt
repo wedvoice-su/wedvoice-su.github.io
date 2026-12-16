@@ -1,0 +1,16 @@
+입체로 움직이기 — 예시 사진 (2026-12-15)
+
+couple.jpg        800×450. 원본 사진의 가운데(위에서 620px부터 1920×1080)를 잘라 줄인 것
+couple-depth.png  518×294 흑백. 위 사진을 이 사이트의 depth-worker.js(Depth Anything V2 Small, q4f16, WebGPU)로 한 번 잰 깊이 지도
+                  (밝을수록 가까움, 0~255). 사이트가 사람 사진 대신 미리 보기에서만 써요 — 사진을 넣기 전에 '이렇게 움직여요'를 보여 주려고
+
+원본: "Bride leans into husband (Unsplash).jpg"
+  https://commons.wikimedia.org/wiki/File:Bride_leans_into_husband_(Unsplash).jpg
+  라이선스: CC0 1.0 (퍼블릭 도메인, 출처 표시 의무 없음)
+  같은 사진을 인물만 오려 내기 시험에도 써요: docs/식전영상-오려내기/시험/사진/two-wedding-tall.jpg (사진-출처.txt)
+
+깊이 모델: onnx-community/depth-anything-v2-small (Apache-2.0)
+  https://huggingface.co/onnx-community/depth-anything-v2-small
+  ※ Base·Large는 비상업 라이선스(CC-BY-NC-4.0)라 쓰지 않아요.
+
+?preview(또는 DEPTH_OPEN)일 때만 불러와요. 주소에 ?preview가 없으면 이 폴더는 받지도 않아요.

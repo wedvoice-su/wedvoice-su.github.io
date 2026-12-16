@@ -202,7 +202,7 @@ const Movie = (() => {
     const b = m.box && m.box.length === 4 ? m.box : [0, 0, 1, 1];
     return { cut: c, cutSh: sh, cutBox: b };
   }
-  const freeCut = v => { if (v && v.cut) { v.cut.width = v.cut.height = 0; v.cutSh.width = v.cutSh.height = 0; } };
+  const freeCut = v => { if (v && v._px && typeof Parallax !== 'undefined') Parallax.free(v); if (v && v.cut) { v.cut.width = v.cut.height = 0; v.cutSh.width = v.cutSh.height = 0; } };   // _px: 입체로 움직이기(12/15)의 사진·깊이 텍스처
   function bank(items){   // items: [{ bytes, w, h, meta }]
     const ready = new Map(), pending = new Map(), gen = new Map();
     let closed = false;
@@ -214,6 +214,7 @@ const Movie = (() => {
         if (closed || (gen.get(i) || 0) !== g) { if (img.close) img.close(); return null; }   // 그사이 닫혔거나 사진이 바뀌었으면 버려요
         const v = { img, bg: blurred(img), w: img.width, h: img.height }, it = items[i];
         if (it && it.cut && it.cut.on && it.mask && !it.vid) { try { Object.assign(v, cutLayer(img, it.mask)); } catch (e) {} }   // 인물만 오려 낸 사진 (못 만들면 원래 사진 그대로)
+        if (!v.cut && it && it.dmap && !it.vid) { v.depth = it.dmap; v.dk = it; }   // 입체로 움직이기 (12/15): 깊이 지도 { w, h, a }. app.js가 ?preview일 때만 dmap을 붙여요. 켜고 끄기는 그릴 때 it.dpOn을 봐요(다시 풀지 않아도 바로 바뀌게)
         pending.delete(i); ready.set(i, v); return v;
       }, e => {
         pending.delete(i);
@@ -406,6 +407,16 @@ const Movie = (() => {
     const q = place(img, w, h, z, cx, cy);
     ctx.drawImage(img, x + w / 2 - q.cx * q.dw, y + h / 2 - q.cy * q.dh, q.dw, q.dh);
   }
+  // ===== 입체로 움직이기 (12/15, 깊이 지도가 붙은 사진만, parallax.js) =====
+  // 그릴지: 깊이 지도가 붙어 있고(bank.load) · 지금 켜져 있고(app.js의 dpOn) · 사진 장면이고(여는·닫는 장면에 깔린 사진은 평평하게) · parallax.js가 있을 때
+  const deepOn = (ph, s) => !!(ph && ph.depth && (!ph.dk || ph.dk.dpOn) && s && s.kind === 'photo' && typeof Parallax !== 'undefined');
+  // 입체 양은 템플릿의 확대 양(z, 기본 .07)에 맞춰 줄여요 — 미니멀(.04)은 더 은은하게 (기술-검토.md '움직임 값')
+  function depthOpt(m){ const k = (m.z || .07) / .07, P = Parallax.P0; return { amt: P.amt * k, dolly: P.dolly * k }; }
+  // 꽉 채우기: framed()와 같은 자리를 계산해서 입체로. 못 그리면 false (부른 쪽이 평평하게)
+  function deep(ctx, ph, box, z, cx, cy, m){
+    const [bx, by, bw, bh] = box, q = place(ph.img, bw, bh, z, cx, cy);
+    return Parallax.draw(ctx, ph, [bx + bw / 2 - q.cx * q.dw, by + bh / 2 - q.cy * q.dh, q.dw, q.dh], box, m, depthOpt(m));
+  }
   // 사진 한 장: 천천히 확대·이동(켄 번즈). 사진 비율이 칸과 많이 다르면(세로 사진을 가로 영상에) 흐린 배경 위에 사진 전체를 보여 줘요.
   function photo(ctx, M, ph, s, u, o = {}){
     const xf = M.tpl.xf, p = cl((u + xf) / (s.dur + xf)), e = ease(p), k = s.k != null ? s.k : (s.i || 0);
@@ -415,6 +426,7 @@ const Movie = (() => {
     const ar = ph.w / ph.h, br = bw / bh, meta = (M.bank.meta && M.bank.meta(s.i)) || {};
     const auto = o.auto || (Math.max(ar / br, br / ar) > 1.45 ? 'blur' : 'cover');
     const fit = o.fit || (meta.fit === 'cover' ? 'cover' : meta.fit === 'whole' ? 'blur' : auto);
+    const D = deepOn(ph, s) ? { t: e - .5, dir: [dx, dy], zin, z } : null;   // 입체로 움직이기 (없으면 아래는 전과 똑같아요)
     ctx.save();
     if (o.clip) { ctx.beginPath(); o.clip(ctx); ctx.clip(); }   // 프레임(11/11): 네모 대신 그 모양으로 잘라요
     else if (o.box) { ctx.beginPath(); ctx.rect(...(o.clipBox || [bx, by, bw, bh])); ctx.clip(); }
@@ -425,16 +437,17 @@ const Movie = (() => {
     }
     else if (fit === 'cover') {   // 사용자가 맞춘 위치를 가운데에 두고 조금만 움직여요
       const z0 = meta.z || 1, amp = .05 / z0;
-      framed(ctx, ph.img, bx, by, bw, bh, z0 * sc, (meta.cx ?? .5) + dx * (e - .5) * amp, (meta.cy ?? .5) + dy * (e - .5) * amp);
+      if (!(D && deep(ctx, ph, [bx, by, bw, bh], z0 * sc, (meta.cx ?? .5) + dx * (e - .5) * amp, (meta.cy ?? .5) + dy * (e - .5) * amp, D)))
+        framed(ctx, ph.img, bx, by, bw, bh, z0 * sc, (meta.cx ?? .5) + dx * (e - .5) * amp, (meta.cy ?? .5) + dy * (e - .5) * amp);
     }
     else if (fit === 'contain') {                   // 칸 안에 사진 전체 (배경은 템플릿이 칠해요)
       const s2 = Math.min(bw / ph.w, bh / ph.h) * sc, dw = ph.w * s2, dh = ph.h * s2;
-      ctx.drawImage(ph.img, bx + (bw - dw) / 2, by + (bh - dh) / 2, dw, dh);
+      if (!(D && Parallax.draw(ctx, ph, [bx + (bw - dw) / 2, by + (bh - dh) / 2, dw, dh], [bx, by, bw, bh], D, depthOpt(D)))) ctx.drawImage(ph.img, bx + (bw - dw) / 2, by + (bh - dh) / 2, dw, dh);
     } else {
       cover(ctx, ph.bg, bx, by, bw, bh, 1.08);
       ctx.fillStyle = o.dim || 'rgba(0,0,0,.28)'; ctx.fillRect(bx, by, bw, bh);
       const s2 = Math.min(bw / ph.w, bh / ph.h) * (o.inset || .9) * sc, dw = ph.w * s2, dh = ph.h * s2;
-      ctx.drawImage(ph.img, bx + (bw - dw) / 2, by + (bh - dh) / 2, dw, dh);
+      if (!(D && Parallax.draw(ctx, ph, [bx + (bw - dw) / 2, by + (bh - dh) / 2, dw, dh], [bx, by, bw, bh], D, depthOpt(D)))) ctx.drawImage(ph.img, bx + (bw - dw) / 2, by + (bh - dh) / 2, dw, dh);
     }
     ctx.restore();
   }
@@ -1284,6 +1297,6 @@ const Movie = (() => {
     segAt: (P, t) => P.segs[at(P.segs, t)],
     kit: { cl, ease, out3, lerp, rise, veil, cover, place, framed, photo, text, wrap, block, typed, grain, vignette, scrim, font,
       slots, duoBoxes, duo, rim, DUO_R, DUO_LIM, FRAMES, FP_LIM, duoBack, duoShade, rr, soloBox, solo,
-      isCut, backOf, backdrop, person }
+      isCut, backOf, backdrop, person, deepOn, deep, depthOpt }
   };
 })();

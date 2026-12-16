@@ -462,3 +462,152 @@ em.newtag,.sec em.newtag{font-style:normal;display:inline-block;background:var(-
 .ed-cut .cut-go{display:flex;justify-content:center;align-items:center;gap:8px;padding:14px 8px;font-size:15.5px;border:1.5px solid var(--accent)}
 .ed-cut .cut-go svg{flex:0 0 22px;width:22px;height:22px;color:var(--accent)}
 .ed-cut .seg button{padding:12px 4px}
+
+/* ===== 입체로 움직이기 (12/15) — 주소에 ?preview가 있을 때만(또는 DEPTH_OPEN을 켠 뒤) body에 dp-on이 붙어요. 아래는 모두 그때만 ===== */
+/* 2단계 목록 위 칸 (A1~A7): 인물만 오려 내기 칸(.cutbox)과 같은 틀 */
+body.dp-on .dp-card{background:var(--card);border:1.5px solid var(--accent);border-radius:16px;padding:8px 12px 12px;display:flex;flex-direction:column;gap:10px;margin:0 0 12px}
+body.dp-on .dp-h{display:flex;align-items:center;gap:7px;min-height:40px}
+body.dp-on .dp-h svg{flex:0 0 22px;width:22px;height:22px;color:var(--accent)}
+body.dp-on .dp-h b{font-size:15px;font-weight:900}
+body.dp-on .dp-h .newtag{margin-left:0}
+body.dp-on .dp-h .text-btn{margin:-4px -4px -4px auto;min-width:48px;min-height:44px;padding:6px;font-size:14px}
+body.dp-on .dp-d{margin:0;font-size:14.5px;line-height:1.5;font-weight:500;color:var(--ink);word-break:keep-all}
+body.dp-on .dp-n{display:flex;gap:6px;align-items:flex-start;margin:0;font-size:12.5px;line-height:1.5;color:var(--sub);word-break:keep-all}
+body.dp-on .dp-n svg{flex:0 0 13px;width:13px;height:13px;margin-top:3px}
+body.dp-on .dp-n > span{flex:1;min-width:0}
+body.dp-on .dp-st{margin:0;font-size:14.5px;font-weight:700;line-height:1.45;color:var(--accent);font-variant-numeric:tabular-nums;word-break:keep-all}
+body.dp-on .dp-ok{margin:0;font-size:14.5px;font-weight:700;line-height:1.5;color:var(--ink);word-break:keep-all}
+body.dp-on .dp-ok::before{content:"✓ ";color:var(--accent)}
+body.dp-on .dp-sub{margin:-4px 0 0;font-size:13px;line-height:1.5;color:var(--sub);word-break:keep-all}
+body.dp-on .dp-sub.tip{margin:0;padding:0;background:none;display:block}   /* 사이트의 .tip(상자) 안쪽 여백이 따라와서 글이 들여 써져 보였어요 (12/15 UX 검수) */
+body.dp-on .dp-err{margin:0;font-size:13.5px;font-weight:700;line-height:1.5;color:var(--accent);word-break:keep-all}
+body.dp-on .dp-prog{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+body.dp-on .dp-prog > div{height:100%;width:0;border-radius:4px;background:var(--accent);transition:width .2s}
+body.dp-on .dp-prog.wait > div{width:38%;transition:none;animation:cutwait 1.1s ease-in-out infinite alternate}
+@media (prefers-reduced-motion:reduce){body.dp-on .dp-prog.wait > div{animation:none;width:100%;opacity:.45}}
+body.dp-on .dp-card .btn,body.dp-on .dp-pane .btn,body.dp-on .dp-ask .btn{padding:14px 8px;font-size:15.5px}
+body.dp-on .dp-card .btn.ghost,body.dp-on .dp-pane .btn.ghost,body.dp-on .dp-ask .btn.ghost{background:var(--paper)}
+body.dp-on .btn.go{background:var(--accent);color:#fff}   /* 칸 안의 시작 버튼은 분홍 — 검정은 '다음'·'동영상 만들기'만 (P2-1) */
+body.dp-on .btn.go:disabled{opacity:.45}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) body.dp-on .btn.go{color:#161616}}   /* 어두운 화면: 분홍 위 흰 글씨는 3.1:1이라 검은 글씨(5.9:1) */
+:root[data-theme="dark"] body.dp-on .btn.go{color:#161616}
+body.dp-on .dp-see{display:flex;justify-content:center;align-items:center;gap:8px}
+body.dp-on .dp-see svg{flex:0 0 14px;width:14px;height:14px}
+body.dp-on .dp-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+body.dp-on .dp-two .btn{padding:13px 6px;font-size:14.5px}
+/* 움직이는 미리 보기 (깊이 지도로 그린 캔버스) */
+body.dp-on .dp-pv{position:relative;width:100%;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000}
+body.dp-on .dp-pv canvas{display:block;width:100%;height:100%}
+body.dp-on .dp-pv .pv-tag{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.62);color:#fff;font-size:11.5px;font-weight:700;line-height:1.5;border-radius:8px;padding:1px 7px;font-variant-numeric:tabular-nums}
+body.dp-on .dp-pv .pv-tag:empty{display:none}
+body.dp-on .dp-pv .pv-tag.r{left:auto;right:6px}
+body.dp-on .dp-pvplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;min-height:44px;border:0;border-radius:22px;background:rgba(0,0,0,.62);color:#fff;font-size:14px;font-weight:700;padding:0 16px}
+body.dp-on .dp-pvplay svg{width:13px;height:13px}
+body.dp-on .dp-pvplay[hidden]{display:none}
+body.dp-on .guide .feat .dp-pv{margin:4px 0 2px}
+body.dp-on .news ul.feats.dp-feat{border-bottom:1px solid var(--line)}   /* 첫 화면 새 기능: 입체 줄은 따로 맨 위 목록 → 아래 줄과의 선 */
+body.dp-on .cover .news ul.feats.dp-feat{border-color:#44303a}
+/* 접힌 한 줄 (A6) — 인물만 오려 내기의 .cutrow와 같은 모양·높이 */
+body.dp-on .dp-row{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:52px;border:1.5px solid var(--accent);border-radius:14px;background:var(--card);color:var(--ink);padding:7px 8px 7px 12px;text-align:left;margin:0 0 12px;overflow:hidden}
+body.dp-on .dp-row.on{border-color:var(--line)}
+body.dp-on .dp-row svg{flex:0 0 24px;width:24px;height:24px;color:var(--accent)}
+body.dp-on .dp-row > span{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+body.dp-on .dp-row b{font-size:15px;font-weight:900}
+body.dp-on .dp-row b .newtag{margin-left:6px;vertical-align:1px}
+body.dp-on .dp-row small{font-size:12.5px;font-weight:500;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+@media (max-width:359px){body.dp-on .dp-row small{white-space:normal;word-break:keep-all}}   /* 좁은 휴대폰: '… · 눌러서 보기'가 잘리지 않게 두 줄로 (12/15 UX 2차) */
+body.dp-on .dp-row i{font-style:normal;flex:0 0 auto;font-size:22px;line-height:1;color:var(--sub);padding:0 4px}
+body.dp-on .dp-row .dp-bar{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);transition:width .3s}
+/* 사진 움직임 [그대로 | 입체로] (2단계 칸 · 5단계) */
+body.dp-on .dp-pick{display:flex;align-items:center;gap:10px}
+body.dp-on .dp-pick > span{flex:0 0 auto;font-size:14px;font-weight:900;color:var(--ink)}
+body.dp-on .dp-pick .seg{flex:1}
+body.dp-on .dp-pick .seg button{min-height:44px;padding:10px 4px;position:relative}
+body.dp-on .dp-pick .seg .newtag{position:absolute;top:-6px;right:6px;margin:0}
+body.dp-on .dp-card .dp-pick .seg{background:var(--paper)}
+body.dp-on .dp-pick.s5{margin:12px 2px 0}
+body.dp-on .dp-note{margin:8px 2px 0;font-size:13px;line-height:1.5;color:var(--accent);font-weight:700;word-break:keep-all;font-variant-numeric:tabular-nums}
+body.dp-on .dp-note.sub{color:var(--sub);font-weight:500}
+body.dp-on .dp-note.off{margin:-6px 2px 16px}   /* 5단계를 떠나 '다 되면 만들기'를 취소했다는 한 줄 (12/15 QA #6) */
+body.dp-on .dp-slim + .dp-note.off{margin-top:-12px}
+body.dp-on .dp-ask{background:var(--card);border:1.5px solid var(--accent);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:9px;margin-top:12px}
+body.dp-on .dp-ask p{margin:0;font-size:14px;font-weight:700;line-height:1.5;word-break:keep-all}
+body.dp-on .dp-ask .dp-n,body.dp-on .dp-ask .dp-sub{font-weight:500;font-size:13px;margin:0}
+body.dp-on #dpask:empty{display:none}
+/* 사진 하나: 이 사진은 영상에서 [그대로 | 입체로 | 인물만] (A8 · 편집 창 A9) — 셋 중 하나만 */
+body.dp-on .dp-look{display:flex;flex-direction:column;gap:8px}
+body.dp-on .look{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--card);border-radius:14px;padding:4px}
+body.dp-on .look.two{grid-template-columns:1fr 1fr}
+body.dp-on .look button{position:relative;border:0;background:transparent;border-radius:10px;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13.5px;font-weight:700;color:var(--sub);line-height:1.2;padding:4px 2px}
+body.dp-on .look button svg{width:21px;height:21px}
+body.dp-on .look button.on{background:var(--ink);color:var(--paper)}
+body.dp-on .look button.on.wait{background:var(--paper);color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}   /* 고른 것을 만드는 중(기다림): 분홍 글씨 */
+body.dp-on .editor .look{background:var(--card)}
+body.dp-on .dp-line{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;border:0;background:var(--card);border-radius:12px;padding:0 10px;font-size:13.5px;line-height:1.4;color:var(--ink);text-align:left;word-break:keep-all}
+body.dp-on .dp-line span{flex:1;min-width:0}
+body.dp-on .dp-line b{flex:0 0 auto;display:flex;align-items:center;gap:5px;color:var(--accent);font-weight:700;white-space:nowrap;padding:8px 0 8px 6px}
+body.dp-on .dp-line b svg{width:12px;height:12px}
+body.dp-on .dp-line.ok{flex-wrap:wrap;column-gap:8px;row-gap:0}   /* 좁은 화면(320): '냈어요'만 따로 내려가지 않게 — 모자라면 '움직임 크게 보기'가 다음 줄 오른쪽으로 */
+body.dp-on .dp-line.ok span{flex:1 0 auto;white-space:nowrap;padding:8px 0}
+body.dp-on .dp-line.ok b{margin-left:auto}
+body.dp-on .dp-pane{background:var(--card);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:9px}
+body.dp-on .dp-wait{color:var(--accent);font-weight:700}
+body.dp-on .cutbox.dp-cutpane{border:0;border-radius:14px;padding:10px}   /* 인물만: 셋 중 하나 칸 아래에 머리줄 없이 */
+body.dp-on .cutbox.dp-cutpane .dp-line{background:var(--paper)}
+body.dp-on .cutbox.dp-cutpane .sws button{position:relative}
+body.dp-on .cutbox.dp-cutpane .sws button::before{content:"";position:absolute;inset:-4px;border-radius:50%}   /* 누르는 자리 44px (P3-3) */
+/* 사진 목록 딱지: 왼쪽 아래 '입체' · 지금 만드는 사진은 아래 분홍 막대 (고른 사진의 분홍 테두리와 헷갈리지 않게) */
+body.dp-on .photos .dp{position:absolute;left:4px;bottom:4px;height:20px;border-radius:10px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;gap:2px;padding:0 6px 0 4px;line-height:1}
+body.dp-on .photos .dp svg{width:12px;height:12px}
+body.dp-on .photos button.dpnow img{border-bottom:5px solid var(--accent)}
+/* 다른 단계 위쪽 띠 (A10): '새 기능' 띠 자리 */
+body.dp-on .dp-slim{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:46px;background:var(--card);border:1.5px solid var(--accent);border-radius:14px;padding:8px 12px;margin:-8px 0 20px;font-size:14px;color:var(--ink);text-align:left;overflow:hidden}
+body.dp-on .dp-slim svg{flex:0 0 20px;width:20px;height:20px;color:var(--accent)}
+body.dp-on .dp-slim b{font-weight:900;font-variant-numeric:tabular-nums;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.dp-on .dp-slim b.dp-2l{white-space:normal;overflow:visible;line-height:1.35}   /* 다 됐는데 사진 움직임이 '그대로'일 때 두 줄까지 (12/15) · .wrap은 brand.css 페이지 틀(min-height:100vh)이라 띠가 화면만큼 커졌어요 → dp-2l (12/15 UX 2차) */
+body.dp-on .dp-slim .more{margin-left:auto;color:var(--accent);font-weight:700;white-space:nowrap}
+body.dp-on .dp-slim .bar{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);transition:width .3s}
+/* 편집 창: 위 화면의 '▶ 움직임 보기' (A9) */
+body.dp-on .editor .ed-stage{position:relative}
+body.dp-on .ed-stage .dp-playbtn{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:6px;min-height:44px;border:0;border-radius:22px;background:rgba(0,0,0,.62);color:#fff;font-size:14px;font-weight:700;padding:0 14px}
+body.dp-on .ed-stage .dp-playbtn svg{width:13px;height:13px}
+body.dp-on .ed-stage .dp-playbtn .sq{display:block;width:11px;height:11px;border-radius:2px;background:currentColor}
+/* AI 모델 칸: 모델마다 한 줄 (두 모델을 한 칸에, 버튼 하나) */
+body.dp-on .cut-model .mm-l{margin:8px 0 0;padding:0;list-style:none;font-size:13.5px;color:var(--ink)}
+body.dp-on .cut-model .mm-l li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)}
+body.dp-on .cut-model .mm-l li span{color:var(--sub);font-variant-numeric:tabular-nums}
+body.dp-on .cut-model .mm-l + .pt-hint{margin-top:8px}
+body.dp-on .sum span[data-dp]{font-size:inherit;color:inherit}
+/* 지금 사이트 고침 (UX-설계.md 9장, 문 뒤에서만) */
+/* P1-1 사진 도구 칸이 화면보다 커지면 칸 안에서 굴러가고, 맨 위(사진 이름 · ×)는 늘 보여요.
+   pt-scroll은 칸이 실제로 화면보다 클 때만 app.js(dpFitTools)가 붙여요 — 작을 때는 칸 모양이 전과 점 하나까지 같게 */
+body.dp-on .photo-tools.pt-scroll{max-height:calc(100vh - 98px - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 98px - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain}
+body.dp-on .pt-scroll .pt-head{position:sticky;top:-10px;z-index:2;background:var(--paper);margin-top:-10px;padding-top:10px}
+/* P2-3 · P3-3 누르는 자리만 44px로 (보이는 모양·자리는 그대로) */
+body.dp-on .pt-x{position:relative}
+body.dp-on .pt-x::before{content:"";position:absolute;inset:-4px;border-radius:50%}
+body.dp-on .editor .range input,body.dp-on .scrub input{height:44px;margin-top:-12px;margin-bottom:-12px}   /* 막대 높이 16 + 크롬 기본 위아래 2px = 20 그대로 (아래 줄이 안 밀리게) */
+body.dp-on .line .head .toggle{position:relative}
+body.dp-on .line .head .toggle::before{content:"";position:absolute;inset:-12px -8px}
+body.dp-on .toggle.sw{position:relative}
+body.dp-on .toggle.sw::before{content:"";position:absolute;inset:-7px 0}
+body.dp-on #newsx{position:relative}
+body.dp-on #newsx::before{content:"";position:absolute;inset:-6px}
+body.dp-on .guide #gdx{position:relative}
+body.dp-on .guide #gdx::before{content:"";position:absolute;inset:-7px -4px}
+body.dp-on .editor .ed-ok,body.dp-on .sum .text-btn,body.dp-on .line .text-btn,body.dp-on .track .play,body.dp-on #edfit button,body.dp-on #tplseg button,body.dp-on #edbg button{position:relative}
+body.dp-on .editor .ed-ok::before{content:"";position:absolute;inset:-2px 0}
+body.dp-on .sum .text-btn::before{content:"";position:absolute;inset:-6px 0}
+body.dp-on .line .text-btn::before{content:"";position:absolute;inset:-4px 0}
+body.dp-on .track .play::before{content:"";position:absolute;inset:-2px;border-radius:50%}
+body.dp-on #edfit button::before,body.dp-on #tplseg button::before{content:"";position:absolute;inset:-2px 0}
+body.dp-on #edbg button::before{content:"";position:absolute;inset:-4px;border-radius:50%}
+/* P3-1 낮은 화면(아이폰 SE 사파리 등): 첫 화면 '만들기 시작'이 보이게 큰 제목·위 여백을 줄여요 */
+@media (max-height:600px){
+  body.dp-on .cover .for{font-size:18px;margin:28px 0 8px}
+  body.dp-on .cover .brand + .for{margin-top:16px}
+  body.dp-on .cover h1{font-size:clamp(36px,11vw,46px)}
+  body.dp-on .cover .bar{margin:16px 0 14px}
+  body.dp-on .cover .lead{font-size:15px;margin:0 0 18px}
+  body.dp-on .cover .note.pc{margin:-8px 0 16px}
+}
