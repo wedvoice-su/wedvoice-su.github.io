@@ -46,6 +46,7 @@ const SITES = {
   "aisleBride": { path: "down-the-aisle", reel: "" },  // 신부 본식 동선 영상 (⑨, 같은 사이트 안 신부 버튼. 신부 릴스 올릴 때 down-the-aisle/index.html의 AISLE_BRIDE_OPEN을 true로 — 그 전엔 흐린 "곧 공개돼요")  TODO: 릴스 올리면 주소 넣기
   "talk": { path: "heart-to-heart", reel: "" },  // 결혼 전 대화 카드 (㉔, 미공개. 공개하면 heart-to-heart/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
   "guestPhotos": { path: "share-the-love", reel: "https://www.instagram.com/reel/DgcJsTbp_jQ/" },  // 하객 사진 받기 (57, 공개됨 — 하객 화면 ?to=… 는 스위치와 상관없이 열림, 릴스 주소 2026-12-15 넣음)
+  "invite": { path: "kindly-join-us", reel: "" },  // 종이 청첩장 · 식권 만들기 (B9·B10 다시 엶 12/17, 미공개. 공개하면 kindly-join-us/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
   "mobile": { path: "save-the-date", reel: "" },  // 모바일 청첩장 (58, 미공개 — 선물 코드 100쌍 · 서버 _save-the-date-server/ Cloudflare. 공개하면 save-the-date/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
   "meet": { path: "breaking-bread", reel: "" }  // 상견례 대화 카드 (㉕, 미공개. 이름은 공개 전까지 바꿀 수 있음. 공개하면 breaking-bread/app.js의 OPEN을 true로)  TODO: 릴스 올리면 주소 넣기
 };
