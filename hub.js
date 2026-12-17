@@ -22,7 +22,8 @@ const GROUPS = [
     { key: "date",  label: "결혼 날짜 후보 찾기", soon: true },
     { key: "tour",  label: "웨딩홀 투어 기록표", soon: true },
     { key: "guests", label: "보증 인원 계산기" },
-    { key: "table", label: "청첩장 모임 장소 찾기" }
+    { key: "table", label: "청첩장 모임 장소 찾기" },
+    { key: "mobile", label: "모바일 청첩장", soon: true }
   ]},
   { name: "신부 · 신랑 관리", items: [
     { key: "care", label: "신부 관리 찾아보기", soon: true },
