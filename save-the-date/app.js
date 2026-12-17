@@ -1,4 +1,4 @@
-// 모바일 청첩장 만들기 — 100쌍에게만 드리는 크리스마스 선물 (선물 코드가 있어야 만들 수 있어요)
+// 모바일 청첩장 만들기 — 25쌍에게만 드리는 크리스마스 선물 (선물 코드가 있어야 만들 수 있어요)
 // 화면 순서: 첫 화면(코드) → 7단계(두 사람 · 예식장 · 디자인 · 인사말 · 사진첩 · 계좌·안내 · 미리 보고 만들기) → 완성
 // 청첩장 그림은 invite.js(하객 화면과 같은 파일), 미리 보기는 preview.html iframe.
 // 저장: 서버(Cloudflare Worker, _save-the-date-server/) · 만드는 중인 글은 이 폰의 localStorage, 사진은 IndexedDB
@@ -284,7 +284,7 @@ function home(){
   const canResume = draft && (draft.code || draft.id) && !S.done;
   app.innerHTML = `
     ${brandLogo()}
-    <p class="for">100쌍에게만 드리는 크리스마스 선물</p>
+    <p class="for">25쌍에게만 드리는 크리스마스 선물</p>
     <h1>모바일<br>청첩장</h1>
     <div class="bar"></div>
     <p class="lead">선물 받은 코드를 넣고, 두 분 이름과 날짜, 사진만 넣으면 완성돼요. 무료예요.</p>
