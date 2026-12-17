@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>청첩장 미리 보기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="invite.css">
+</head>
+<body class="inv-page is-preview">
+<main id="inv" class="inv-root"></main>
+<script src="invite.js"></script>
+<script>
+// 만들기 화면(부모 창)이 보내는 내용을 받아 그대로 그려요. 같은 주소(origin)에서 온 것만 받아요.
+(function(){
+  var el = document.getElementById("inv");
+  var lastTheme = "";
+  window.addEventListener("message", function(e){
+    if(e.origin !== location.origin || !e.data || typeof e.data !== "object") return;
+    var m = e.data;
+    if(m.type === "render"){
+      var photos = m.photos || {};
+      var keep = window.scrollY;
+      INVITE.mount(el, m.data, { photo: function(pid){ return photos[pid] || ""; }, credit: m.credit !== false, mode: "preview", link: m.link || "" });
+      if(lastTheme && lastTheme !== m.data.theme) keep = 0;
+      lastTheme = m.data.theme;
+      document.body.className = "inv-page is-preview t-" + m.data.theme;
+      if(m.scrollTo){
+        var t = el.querySelector(m.scrollTo);
+        if(t){ t.classList.add("in"); window.scrollTo(0, t.getBoundingClientRect().top + window.scrollY - 12); return; }
+      }
+      window.scrollTo(0, keep);
+    }
+  });
+  parent.postMessage({ type: "preview-ready" }, location.origin);
+})();
+</script>
+</body>
+</html>

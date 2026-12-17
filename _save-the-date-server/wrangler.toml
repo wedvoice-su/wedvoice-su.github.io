@@ -1,0 +1,26 @@
+# 무료 모바일 청첩장 서버 (Cloudflare Workers + R2)
+# 배포: npx wrangler deploy   (처음 한 번: npx wrangler login → npx wrangler r2 bucket create save-the-date → npx wrangler secret put ADMIN_KEY)
+name = "save-the-date"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "save-the-date"
+
+[vars]
+# 청첩장 화면을 그리는 파일(invite.js · invite.css)이 있는 곳 = 깃헙 페이지
+ASSET_BASE = "https://wedvoice-su.github.io/save-the-date/"
+# 만들기 화면 주소 (청첩장 고치기 링크가 여기로 감)
+MAKER_URL = "https://wedvoice-su.github.io/save-the-date/"
+# 이 서버에 글·사진을 보낼 수 있는 화면 주소 (쉼표로 여러 개)
+ALLOWED_ORIGINS = "https://wedvoice-su.github.io"
+# 청첩장 맨 아래 작은 선물 문구 (1 = 보임, 0 = 숨김)
+CREDIT = "1"
+# 예식일 며칠 뒤에 자동으로 지울지
+KEEP_DAYS = "30"
+ASSET_V = "1"   # invite.js·invite.css를 고치면 숫자를 올려서 하객 폰의 옛 파일을 새로 받게 해요
+
+# 매일 새벽 3시(한국) = 18시(UTC)에 지난 청첩장 지우기
+[triggers]
+crons = ["0 18 * * *"]

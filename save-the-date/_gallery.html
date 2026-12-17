@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>청첩장 시안 모음 (개발용)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="invite.css">
+<!-- 개발용 페이지(밑줄 = 깃헙 페이지에 안 나감).
+     모아 보기: _gallery.html
+     한 장:     _gallery.html?one=editorial.a&case=base&n=8
+     사진:      &ph=http://127.0.0.1:8791/  (p01.jpg … p12.jpg가 있는 주소, 없으면 그려 만든 빈 사진)
+     경우(case): base · nocover · long · one(사진 1장) · two · many(15장) · zero(사진첩 0장) · notime · late(故·계좌 3개) · ko(한글 표지 문구) · bride(신부 먼저) -->
+<style>
+  body.g-wall { margin: 0; padding: 24px; background: #2a2826; font: 14px/1.5 -apple-system, "Apple SD Gothic Neo", sans-serif; color: #eee; }
+  .g-wall h1 { font-size: 18px; margin: 0 0 6px; }
+  .g-wall p.g-help { margin: 0 0 20px; color: #bbb; font-size: 13px; }
+  .g-wall .g-help a { color: #ffd98a; }
+  .g-row { display: flex; flex-wrap: wrap; gap: 22px; }
+  .g-tile { width: 390px; }
+  .g-tile b { display: block; margin-bottom: 6px; font-size: 14px; }
+  .g-tile b span { display: inline-block; min-width: 26px; padding: 1px 6px; margin-right: 6px; border-radius: 4px; background: #e8453c; color: #fff; text-align: center; }
+  .g-tile iframe { width: 390px; height: 844px; border: 0; border-radius: 18px; background: #fff; display: block; }
+  .g-tile a { color: #ffd98a; font-size: 12px; }
+  .g-cases { margin: 0 0 18px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .g-cases a { color: #fff; background: #44403c; padding: 4px 10px; border-radius: 999px; text-decoration: none; font-size: 12.5px; }
+  .g-cases a.on { background: #e8453c; }
+</style>
+</head>
+<body>
+<main id="inv" class="inv-root"></main>
+<script src="invite.js"></script>
+<script>
+(function(){
+  const q = new URLSearchParams(location.search);
+  const PH = q.get("ph") || "";
+  const CASE = q.get("case") || "base";
+  const N = q.has("n") ? Math.max(0, Math.min(15, +q.get("n"))) : 8;
+  const PAL_COVER = { a: "p10", b: "p05", c: "p03" };
+  const ORDER = ["p08", "p09", "p11", "p07", "p05", "p02", "p03", "p12", "p01", "p04", "p06", "p10"];
+
+  // 사진 주소가 없으면 부드러운 색 그림을 그려서 씀(바깥 사진을 저장소에 넣지 않으려고)
+  const cache = {};
+  function fake(pid){
+    if(cache[pid]) return cache[pid];
+    const i = parseInt(String(pid).replace(/\D/g, ""), 10) || 1;
+    const c = document.createElement("canvas"); c.width = 600; c.height = 800;
+    const g = c.getContext("2d");
+    const hues = [28, 200, 140, 340, 45, 260, 15, 180, 90, 310, 60, 220];
+    const h = hues[(i - 1) % hues.length];
+    const grd = g.createLinearGradient(0, 0, 600, 800);
+    grd.addColorStop(0, `hsl(${h} 30% 82%)`); grd.addColorStop(1, `hsl(${(h + 40) % 360} 25% 52%)`);
+    g.fillStyle = grd; g.fillRect(0, 0, 600, 800);
+    g.fillStyle = "rgba(255,255,255,.35)";
+    g.beginPath(); g.ellipse(230, 430, 70, 200, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(370, 420, 75, 210, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(230, 210, 46, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(370, 196, 48, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "rgba(255,255,255,.8)"; g.font = "600 28px sans-serif"; g.textAlign = "center";
+    g.fillText("PHOTO " + i, 300, 740);
+    return (cache[pid] = c.toDataURL("image/jpeg", .82));
+  }
+  const photo = pid => PH ? PH + pid + ".jpg" : fake(pid);
+
+  function sample(theme, pal){
+    const G = INVITE.GREETS[0];
+    const d = {
+      v: 1, theme, palette: pal, first: "groom",
+      groom: "김진호", bride: "이나은", date: "2027-04-17", time: "12:30",
+      hall: "라온웨딩홀", room: "3층 그랜드볼룸", addr: "서울특별시 강남구 테헤란로 123", tel: "02-123-4567",
+      coverText: "", greetTitle: G.title, greet: G.body,
+      parents: { show: true, gf: "김영수", gm: "박미경", bf: "이정훈", bm: "최은정", gRel: "아들", bRel: "딸" },
+      cover: PAL_COVER[pal], photos: [],
+      way: "지하철 2호선 강남역 3번 출구에서 걸어서 5분이에요.\n건물 지하 주차장은 2시간 무료입니다. (안내 데스크에서 차량 등록)",
+      notice: { title: "화환은 정중히 사양합니다", body: "축하해 주시는 마음만 감사히 받겠습니다.\n식사는 2층 연회장에서 뷔페로 준비했습니다." },
+      accounts: { show: true,
+        groom: [{ role: "신랑", name: "김진호", bank: "국민", num: "123456-01-234567" }, { role: "아버지", name: "김영수", bank: "신한", num: "110-123-456789" }],
+        bride: [{ role: "신부", name: "이나은", bank: "카카오뱅크", num: "3333-01-2345678" }] },
+    };
+    let n = N;
+    switch(CASE){
+      case "nocover": d.cover = ""; break;
+      case "long": d.groom = "남궁가나다라마바사아자"; d.bride = "황보하늘별빛구름바람"; d.hall = "더그랜드컨벤션센터 앤 호텔 웨딩 블루밍가든"; d.room = "본관 7층 크리스탈 그랜드 볼룸 A홀 (엘리베이터 이용)"; d.addr = "경기도 성남시 분당구 판교역로 000번길 00 그랜드타워 지하 1층 ~ 7층"; break;
+      case "one": n = 1; d.cover = "p10"; break;
+      case "two": n = 2; break;
+      case "many": n = 15; break;
+      case "zero": n = 0; break;
+      case "notime": d.time = ""; break;
+      case "late": d.parents.gfLate = true; d.parents.bmLate = true; d.groom = "남궁민수"; d.bride = "선우하늘";
+        d.accounts.groom.push({ role: "어머니", name: "박미경", bank: "우리", num: "1002-123-456789" });
+        d.accounts.bride = [{ role: "신부", name: "선우하늘", bank: "카카오뱅크", num: "3333-01-2345678" }, { role: "아버지", name: "이정훈", bank: "농협", num: "301-1234-5678-91" }, { role: "어머니", name: "최은정", bank: "하나", num: "123-456789-01234" }]; break;
+      case "ko": d.coverText = theme === "film" ? "Save the date!" : "우리 결혼합니다"; break;
+      case "bride": d.first = "bride"; d.parents.show = false; d.accounts.show = false; d.notice = {}; break;
+    }
+    const pool = [];
+    for(let i = 0; i < n; i++) pool.push(ORDER[i % ORDER.length]);
+    d.photos = pool;
+    if(theme === "film" && CASE === "one") d.photos = [];
+    return d;
+  }
+
+  const one = q.get("one");
+  if(one){
+    const [t, p] = one.split(".");
+    document.body.className = "inv-page";
+    INVITE.mount(document.getElementById("inv"), sample(t, p || "a"), { photo, mode: q.get("mode") || "live", credit: true, link: "https://example.com/abc" });
+    return;
+  }
+
+  // 모아 보기
+  document.body.className = "g-wall";
+  document.getElementById("inv").remove();
+  const keep = new URLSearchParams(location.search); keep.delete("one");
+  const cases = ["base", "nocover", "long", "one", "two", "many", "zero", "notime", "late", "ko", "bride"];
+  let h = `<h1>청첩장 시안 18개 (테마 6 × 색 3)</h1><p class="g-help">각 화면 안에서 스크롤하면 끝까지 볼 수 있어요. 진짜 사진으로 보려면 주소 뒤에 <code>?ph=사진폴더주소/</code> (p01.jpg … p12.jpg).</p>`;
+  h += `<div class="g-cases">${cases.map(c => { const k = new URLSearchParams(keep); k.set("case", c); return `<a class="${c === CASE ? "on" : ""}" href="?${k}">${c}</a>`; }).join("")}</div><div class="g-row">`;
+  let num = 0;
+  Object.entries(INVITE.THEMES).forEach(([tk, th]) => {
+    Object.entries(th.palettes).forEach(([pk, pn]) => {
+      num++;
+      const k = new URLSearchParams(keep); k.set("one", tk + "." + pk);
+      h += `<div class="g-tile"><b><span>${num}</span>${th.name} · ${pn}</b><iframe loading="lazy" src="?${k}" title="${th.name} ${pn}"></iframe><a href="?${k}" target="_blank">새 창으로</a></div>`;
+    });
+  });
+  document.body.insertAdjacentHTML("beforeend", h + "</div>");
+})();
+</script>
+</body>
+</html>
