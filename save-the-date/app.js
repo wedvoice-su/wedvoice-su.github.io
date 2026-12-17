@@ -233,7 +233,7 @@ function photoMap(){ const m = {}; for(const k in PH) m[k] = PH[k].url; return m
 function sendPreview(scroll){
   if(scroll !== undefined) PV.scroll = scroll;
   if(!PV.ready || !PV.frame || !PV.frame.contentWindow) return;
-  PV.frame.contentWindow.postMessage({ type: "render", data: S.data, photos: photoMap(), scrollTo: PV.scroll, credit: true }, location.origin);
+  PV.frame.contentWindow.postMessage({ type: "render", data: S.data, photos: photoMap(), scrollTo: PV.scroll, credit: false }, location.origin);
   PV.scroll = null;
 }
 function refresh(scroll){

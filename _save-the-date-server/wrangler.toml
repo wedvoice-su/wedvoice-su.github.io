@@ -16,7 +16,7 @@ MAKER_URL = "https://wedvoice-su.github.io/save-the-date/"
 # 이 서버에 글·사진을 보낼 수 있는 화면 주소 (쉼표로 여러 개)
 ALLOWED_ORIGINS = "https://wedvoice-su.github.io"
 # 청첩장 맨 아래 작은 선물 문구 (1 = 보임, 0 = 숨김)
-CREDIT = "1"
+CREDIT = "0"   # 사회자님 12/17 "끄기 (하객에게 해봤자 의미없음)"
 # 예식일 며칠 뒤에 자동으로 지울지
 KEEP_DAYS = "30"
 ASSET_V = "1"   # invite.js·invite.css를 고치면 숫자를 올려서 하객 폰의 옛 파일을 새로 받게 해요
