@@ -1,0 +1,11 @@
+i2v-0..5.onnx
+  Graph files only (no weights). Derived from jean-is/FastWan2.2-TI2V-5B-ONNX (Apache-2.0),
+  an export of FastVideo/FastWan2.2-TI2V-5B-FullAttn-Diffusers (Apache-2.0),
+  based on Wan-AI/Wan2.2-TI2V-5B (Apache-2.0).
+  Changes: the timestep is chosen per token (so a photo can be held as the first frame),
+  and the graph is cut into six parts that are loaded one at a time.
+  The weights are downloaded, unchanged, from the Hugging Face repository above.
+text/*.bin
+  Outputs of the umT5-XXL encoder (Apache-2.0) for eight fixed prompts (prompts.json).
+photo-encoder.onnx
+  Exported from TAEHV taew2_2 (MIT, Ollin Boer Bohan). See LICENSE-TAEHV.txt.

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>사진을 영상으로 시험</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#faf7f5; --card:#fff; --ink:#1f1a17; --sub:#6d635d; --line:#e7dfd9; --pink:#c93f6b; --on-pink:#fff; --pinkbg:#fdecf1; --pinktx:#b23460; --soft:#f3eeea; --ok:#2f7d4f; --bad:#b3261e; --warnbg:#fff6e0; --warnln:#ecd9a4; --warntx:#6b4e00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#171311; --card:#221c19; --ink:#f3ece7; --sub:#b8aca4; --line:#3d332e; --pink:#f08aa9; --on-pink:#2a1017; --pinkbg:#3a2029; --pinktx:#f6a5bd; --soft:#2c2521; --ok:#7fd3a0; --bad:#ff9a92; --warnbg:#3a3018; --warnln:#5f5026; --warntx:#f1dca0; } }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; word-break:keep-all; overflow-wrap:anywhere; }
+  main { max-width:680px; margin:0 auto; padding:28px 16px 60px; }
+  h1 { font-size:26px; line-height:1.3; margin:4px 0 6px; }
+  h1 .tag { display:inline-block; vertical-align:4px; padding:2px 8px; border-radius:999px; background:var(--soft); color:var(--sub); font-size:12px; }
+  .note { color:var(--sub); font-size:15px; margin:0 0 18px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin:0 0 14px; }
+  section.off { opacity:.5; }
+  h2 { font-size:18px; margin:0 0 12px; display:flex; align-items:center; }
+  h2 b { flex:0 0 auto; width:24px; height:24px; border-radius:50%; background:var(--pink); color:var(--on-pink); font-size:13.5px; text-align:center; line-height:24px; margin-right:8px; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .btn { display:block; width:100%; min-height:50px; border:0; border-radius:12px; padding:12px 14px; font-weight:700; background:var(--pink); color:var(--on-pink); text-decoration:none; text-align:center; }
+  .btn.line { background:var(--card); color:var(--ink); border:1.5px solid var(--line); }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .btn + .btn { margin-top:8px; }
+  :focus-visible { outline:2.5px solid var(--pink); outline-offset:2px; }
+  .muted { color:var(--sub); font-size:14px; margin:8px 0 0; }
+  .err { color:var(--bad); font-size:14.5px; font-weight:700; margin:10px 0 0; }
+  .okline { color:var(--ok); font-weight:700; margin:0 0 10px; }
+  .box { border-radius:12px; padding:12px 14px; margin:0 0 14px; font-size:14.5px; background:var(--warnbg); border:1px solid var(--warnln); color:var(--warntx); }
+  .box b { display:block; font-size:15.5px; }
+  .st { margin:14px 0 8px; font-weight:700; color:var(--pinktx); font-variant-numeric:tabular-nums; }
+  .bar { height:10px; background:var(--line); border-radius:5px; overflow:hidden; margin:0 0 10px; }
+  .bar div { height:100%; width:0; background:var(--pink); transition:width .25s; }
+  #drop { display:block; width:100%; border:2px dashed var(--line); border-radius:12px; background:var(--soft); padding:30px 14px; font-weight:700; }
+  #drop.over { border-color:var(--pink); background:var(--pinkbg); }
+  #drop small { display:block; font-weight:500; color:var(--sub); }
+  #photo, #video { display:block; max-width:100%; max-height:56vh; margin:0 auto 12px; border-radius:10px; background:#000; }
+  .acts { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px; }
+  .acts button, .seg button { border:1.5px solid var(--line); border-radius:12px; background:var(--card); padding:11px 12px; text-align:left; font-weight:700; line-height:1.35; }
+  .acts small, .seg small { display:block; font-weight:500; font-size:13px; color:var(--sub); }
+  .on { border-color:var(--pink) !important; background:var(--pinkbg) !important; color:var(--pinktx) !important; }
+  .lab { font-weight:700; font-size:14.5px; margin:16px 0 8px; }
+  .seg { display:flex; gap:8px; } .seg button { flex:1; text-align:center; }
+  #log { font:12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space:pre-wrap; background:var(--soft); border-radius:10px; padding:10px; max-height:240px; overflow:auto; margin:10px 0; }
+  .credit { color:var(--sub); font-size:12.5px; margin:18px 4px 0; } .credit a { color:inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>사진을 영상으로 <span class="tag">시험</span></h1>
+  <p class="note">사진 1장을 넣고 동작을 고르면, 사진 속 사람이 움직이는 짧은 영상을 만들어요. 사진은 이 컴퓨터 밖으로 나가지 않아요.</p>
+  <div class="box" id="gate" role="alert" hidden></div>
+
+  <section id="s1">
+    <h2><b>1</b>AI 모델 받기</h2>
+    <p class="st" id="mst" role="status" style="margin-top:0">확인하는 중…</p>
+    <div class="bar" id="mbar" hidden><div></div></div>
+    <button class="btn" id="get" hidden>AI 모델 받기 (5.4GB)</button>
+    <button class="btn line" id="pause" hidden>잠깐 멈추기</button>
+    <button class="btn line" id="wipe" hidden>AI 모델 지우기</button>
+    <p class="muted" id="mnote">처음 한 번만 받으면 돼요. 와이파이에서 받아 주세요. 중간에 끊겨도 받은 데서 이어 받아요.</p>
+    <p class="err" id="merr" role="alert" hidden></p>
+  </section>
+
+  <section id="s2">
+    <h2><b>2</b>사진 넣기</h2>
+    <canvas id="photo" hidden></canvas>
+    <input type="file" id="file" accept="image/*" hidden>
+    <button id="drop"><span id="dropT">사진 고르기</span><small>눌러서 고르거나 여기로 끌어다 놓아요</small></button>
+    <p class="muted">얼굴이 크고 또렷한 사진이 잘 돼요. ‘뛰어오기’와 ‘걷기’는 몸이 다 나온 사진으로 해 주세요.</p>
+    <p class="err" id="perr" role="alert" hidden></p>
+  </section>
+
+  <section id="s3">
+    <h2><b>3</b>동작 고르기</h2>
+    <div class="acts" id="acts" role="group" aria-label="동작"></div>
+    <p class="lab">길이</p>
+    <div class="seg" id="lens" role="group" aria-label="길이"></div>
+    <p class="lab">화질</p>
+    <div class="seg" id="quals" role="group" aria-label="화질"></div>
+  </section>
+
+  <section id="s4">
+    <h2><b>4</b>영상 만들기</h2>
+    <button class="btn" id="go" disabled>영상 만들기</button>
+    <p class="muted" id="why"></p>
+    <div id="run" hidden>
+      <p class="st" id="rst" role="status">준비하는 중…</p>
+      <div class="bar" id="rbar"><div></div></div>
+      <p class="muted" id="rel" style="margin:0 0 10px"></p>
+      <button class="btn line" id="stop">그만두기</button>
+      <p class="muted">만드는 동안 컴퓨터가 느려지고 따뜻해질 수 있어요. 이 탭을 켜 둔 채 기다려 주세요.</p>
+    </div>
+    <p class="err" id="rerr" role="alert" hidden></p>
+    <div id="result" style="margin-top:16px" hidden>
+      <p class="okline" id="rok"></p>
+      <video id="video" controls loop muted playsinline></video>
+      <a class="btn" id="save">영상 저장하기 (MP4)</a>
+      <button class="btn line" id="again">같은 동작으로 다르게 한 번 더</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>기록</h2>
+    <p class="muted" style="margin:0">걸린 시간과 문제가 여기 쌓여요. 복사해서 보내 주세요. 사진은 들어가지 않아요.</p>
+    <div id="log"></div>
+    <button class="btn line" id="copy">기록 복사하기</button>
+  </section>
+
+  <p class="credit">영상을 만드는 AI는 <a href="https://huggingface.co/jean-is/FastWan2.2-TI2V-5B-ONNX" target="_blank" rel="noopener">FastWan 2.2 TI2V-5B</a>(<a href="model/LICENSE-Apache-2.0.txt">Apache 2.0</a>), 사진을 읽고 장면을 그리는 AI는 TAEHV(<a href="model/LICENSE-TAEHV.txt">MIT</a>)예요. 사진을 첫 장면으로 넣을 수 있게 고쳐서 써요. <a href="model/NOTICE.txt">고친 내용</a></p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
