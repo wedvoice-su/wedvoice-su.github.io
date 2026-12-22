@@ -45,6 +45,14 @@
   .on { border-color:var(--pink) !important; background:var(--pinkbg) !important; color:var(--pinktx) !important; }
   .lab { font-weight:700; font-size:14.5px; margin:16px 0 8px; }
   .seg { display:flex; gap:8px; } .seg button { flex:1; text-align:center; }
+  .verdict { margin:0 0 10px; font-weight:700; font-size:16.5px; }
+  .verdict.ok { color:var(--ok); } .verdict.bad { color:var(--bad); } .verdict.warn { color:var(--warntx); }
+  .spec { list-style:none; margin:0 0 12px; padding:0; }
+  .spec li { display:flex; gap:12px; padding:10px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  .spec li:last-child { border-bottom:0; }
+  .spec span { flex:0 0 84px; color:var(--sub); } .spec b { flex:1; font-variant-numeric:tabular-nums; }
+  .spec small { display:block; font-weight:500; font-size:13.5px; color:var(--sub); }
+  .spec li.bad b { color:var(--bad); } .spec li.warn b { color:var(--warntx); }
   #log { font:12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space:pre-wrap; background:var(--soft); border-radius:10px; padding:10px; max-height:240px; overflow:auto; margin:10px 0; }
   .credit { color:var(--sub); font-size:12.5px; margin:18px 4px 0; } .credit a { color:inherit; }
 </style>
@@ -54,6 +62,19 @@
   <h1>사진을 영상으로 <span class="tag">시험</span></h1>
   <p class="note">사진 1장을 넣고 동작을 고르면, 사진 속 사람이 움직이는 짧은 영상을 만들어요. 사진은 이 컴퓨터 밖으로 나가지 않아요.</p>
   <div class="box" id="gate" role="alert" hidden></div>
+
+  <section id="s0">
+    <h2>내 컴퓨터 확인</h2>
+    <p class="verdict" id="verdict" role="status">컴퓨터를 살펴보는 중…</p>
+    <ul class="spec">
+      <li id="kGpu"><span>그래픽 칩</span><b>확인하는 중…</b></li>
+      <li id="kMem"><span>메모리</span><b>확인하는 중…</b></li>
+      <li id="kDisk"><span>저장 공간</span><b>확인하는 중…</b></li>
+      <li id="kTime"><span>예상 시간</span><b>재는 중…</b></li>
+    </ul>
+    <button class="btn line" id="measure" hidden>저장 공간 재 보기</button>
+    <p class="muted">그래픽 칩이 느리면 오래 걸리고, 메모리나 저장 공간이 모자라면 중간에 멈출 수 있어요. 이럴 땐 사이트 고장이 아니에요.</p>
+  </section>
 
   <section id="s1">
     <h2><b>1</b>AI 모델 받기</h2>
@@ -93,7 +114,7 @@
       <div class="bar" id="rbar"><div></div></div>
       <p class="muted" id="rel" style="margin:0 0 10px"></p>
       <button class="btn line" id="stop">그만두기</button>
-      <p class="muted">만드는 동안 컴퓨터가 느려지고 따뜻해질 수 있어요. 이 탭을 켜 둔 채 기다려 주세요.</p>
+      <p class="muted"><span id="pace"></span> 만드는 동안 컴퓨터가 느려지고 따뜻해질 수 있어요. 이 탭을 켜 둔 채 기다려 주세요.</p>
     </div>
     <p class="err" id="rerr" role="alert" hidden></p>
     <div id="result" style="margin-top:16px" hidden>

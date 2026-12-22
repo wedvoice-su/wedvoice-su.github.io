@@ -9,3 +9,5 @@ text/*.bin
   Outputs of the umT5-XXL encoder (Apache-2.0) for eight fixed prompts (prompts.json).
 photo-encoder.onnx
   Exported from TAEHV taew2_2 (MIT, Ollin Boer Bohan). See LICENSE-TAEHV.txt.
+decoder-super.onnx
+  Exported (fp16) from TAEHV taew2_2_super (MIT, Ollin Boer Bohan). See LICENSE-TAEHV.txt.

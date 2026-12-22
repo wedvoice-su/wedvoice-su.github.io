@@ -1,7 +1,8 @@
 // 사진을 영상으로 (시험) · AI를 받고, 지우고, 돌리는 곳 (화면과 따로, 모듈 워커). app.js가 불러요.
 // 모델: FastWan 2.2 TI2V-5B (Apache-2.0). 가중치 5.4GB는 Hugging Face에서 받아 이 컴퓨터(OPFS)에 저장하고, 고친 그래프(model/)로 돌려요.
 // 사진은 이 컴퓨터 안에서만 쓰여요. 어디에도 보내지 않아요 (받는 것은 모델 파일과 계산 도구뿐).
-// 받는 것  { type:"status" } · { type:"download" } · { type:"pause" } · { type:"wipe" }
+// 받는 것  { type:"space", need } · { type:"bench" } (컴퓨터 확인)
+//          { type:"status" } · { type:"download" } · { type:"pause" } · { type:"wipe" }
 //          { type:"make", id, rgb(Float32 3×H×W, 0~1), W, H, F(잠재 장면 수), text, seed, tone(색 맞추기 0~1) }
 // 보내는 것 { type:"status", got, total, gpu } · { type:"dl", got, total } · { type:"dlEnd", ok, paused, text }
 //          { type:"step", id, phase, k, n } · { type:"frames", id, at, count, rgba } · { type:"done", id, info } · { type:"fail", id, phase, text }
@@ -30,12 +31,59 @@ const sum = a => a.reduce((x, y) => x + y, 0);
 async function gpuInfo() {
   if (!navigator.gpu) return { ok: false, why: "none" };
   try {
-    const a = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+    const a = await navigator.gpu.requestAdapter();
     if (!a) return { ok: false, why: "none" };
     const i = a.info || {};
-    return { ok: a.features.has("shader-f16"), why: "f16", name: [i.vendor, i.architecture].filter(Boolean).join(" "), buf: a.limits.maxStorageBufferBindingSize };
+    if (i.isFallbackAdapter) return { ok: false, why: "none" };
+    return { ok: a.features.has("shader-f16"), why: "f16", vendor: i.vendor || "", name: [i.vendor, i.architecture].filter(Boolean).join(" "), buf: a.limits.maxStorageBufferBindingSize };
   } catch (e) { return { ok: false, why: "none" }; }
 }
+// ---------- 컴퓨터 확인 ----------
+// 저장 공간: 브라우저가 알려 주는 숫자(estimate)와 truncate는 진짜 남은 용량과 달라요 (12/22 확인). 그래서 임시 파일을 정말 써 보고 바로 지워요.
+const PROBE = "photo-motion-space-check";
+async function space(need) {
+  const root = await navigator.storage.getDirectory(), buf = new Uint8Array(32e6), t0 = performance.now();
+  let at = 0, ok = true, h = null, last = 0;
+  try {
+    h = await (await root.getFileHandle(PROBE, { create: true })).createSyncAccessHandle();
+    while (at < need) {
+      const n = h.write(buf, { at }); at += n;
+      if (n !== buf.length) { ok = false; break; }
+      const now = performance.now();
+      if (now - last > 200) { last = now; postMessage({ type: "spaceStep", at, need }); await new Promise(r => setTimeout(r)); }
+      if (now - t0 > 40000) break;   // 아주 느린 디스크: 여기까지만 봐요
+    }
+    if (ok) h.flush();
+  } catch (e) { if (e.name !== "QuotaExceededError") { at = -1; } ok = false; }
+  if (h) { try { h.truncate(0); } catch (e) {} h.close(); }
+  try { await root.removeEntry(PROBE); } catch (e) {}
+  postMessage({ type: "space", ok, have: at, need, unknown: at < 0 });
+}
+// 그래픽 칩 빠르기: 모델이 주로 하는 계산(절반 정밀도 행렬 곱하기)을 1초쯤 시켜 봐요. 돌려주는 값 = 1초에 몇십억 번
+async function bench() {
+  let dev = null;
+  try {
+    const ad = await navigator.gpu.requestAdapter(); dev = await ad.requestDevice({ requiredFeatures: ["shader-f16"] });
+    const N = 1024, S = GPUBufferUsage.STORAGE, mk = init => { const b = dev.createBuffer({ size: N * N * 2, usage: S, mappedAtCreation: init }); if (init) { new Uint16Array(b.getMappedRange()).fill(0x2c00); b.unmap(); } return b; };
+    const pipe = await dev.createComputePipelineAsync({ layout: "auto", compute: { entryPoint: "main", module: dev.createShaderModule({ code: `enable f16;
+      @group(0) @binding(0) var<storage, read> A: array<vec4<f16>>; @group(0) @binding(1) var<storage, read> B: array<vec4<f16>>; @group(0) @binding(2) var<storage, read_write> C: array<vec4<f16>>;
+      @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3<u32>) { var s = vec4<f16>(0);
+        for (var k = 0u; k < 256u; k++) { let a = A[g.y * 256u + k]; let o = k * 1024u + g.x; s += a.x * B[o] + a.y * B[o + 256u] + a.z * B[o + 512u] + a.w * B[o + 768u]; }
+        C[g.y * 256u + g.x] = s; }` }) } });
+    const bg = dev.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [mk(true), mk(true), mk(false)].map((buffer, binding) => ({ binding, resource: { buffer } })) });
+    const go = async n => { const t = performance.now(); for (let i = 0; i < n; i++) { const e = dev.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bg); p.dispatchWorkgroups(32, 128); p.end(); dev.queue.submit([e.finish()]); } await dev.queue.onSubmittedWorkDone(); return performance.now() - t; };
+    await go(1);
+    let n = 1, ms = await go(1);
+    while (ms < 25 && n < 512) { n *= 2; ms = await go(n); }
+    // 잠들었던 그래픽 칩이 깨어나는 시간, 다른 창이 끼어드는 때가 있어서 여러 번 재고 가장 빠른 값을 써요 (1.5초쯤)
+    const all = [ms], t0 = performance.now();
+    while (performance.now() - t0 < 1500 && all.length < 60) all.push(await go(n));
+    const mid = [...all].sort((a, b) => a - b)[all.length >> 1];
+    postMessage({ type: "bench", score: 2 * N ** 3 * n / Math.min(...all) / 1e6, busy: mid > 2.2 * Math.min(...all), all: all.map(Math.round), n });
+  } catch (e) { postMessage({ type: "bench", score: 0, text: String(e && e.message || e).slice(0, 160) }); }
+  if (dev) dev.destroy();
+}
+
 async function status() { postMessage({ type: "status", got: sum(await sizes()), total: TOTAL, gpu: await gpuInfo() }); }
 
 // ---------- 모델 받기: 끊기면 받은 데서 이어 받아요 ----------
@@ -195,7 +243,8 @@ async function make(q) {
   // 장면 그리기: 앞 장면 4칸을 겹쳐 넣으면서 4칸씩 (한꺼번에 그리면 메모리를 많이 써요)
   const t2 = performance.now(), all = 4 * F - 3;
   say("draw", 0, all);
-  s = await ort.InferenceSession.create(new Uint8Array(await (await (await dir.getFileHandle("dec")).getFile()).arrayBuffer()), gpu);
+  try { s = await ort.InferenceSession.create(await bytesOf("model/decoder-super.onnx"), gpu); }   // 더 또렷하게 그리는 판 (TAEW2.2-Super)
+  catch (e) { s = await ort.InferenceSession.create(new Uint8Array(await (await (await dir.getFileHandle("dec")).getFile()).arrayBuffer()), gpu); }   // 안 되면 예전 판
   let made = 0;
   for (let a = 0; a < F; a += 4) {
     const b = Math.min(F, a + 4), from = Math.max(0, a - 4), part = new Uint16Array((b - from) * C * plane);
@@ -216,6 +265,8 @@ async function make(q) {
 onmessage = async e => {
   const q = e.data;
   if (q.type === "status") return status();
+  if (q.type === "space") return space(q.need);
+  if (q.type === "bench") return bench();
   if (q.type === "download") return download();
   if (q.type === "pause") { if (ctl) ctl.abort(); return; }
   if (q.type === "wipe") return wipe();
