@@ -4,7 +4,7 @@
 // 저장: 서버(Cloudflare Worker, _save-the-date-server/) · 만드는 중인 글은 이 폰의 localStorage, 사진은 IndexedDB
 
 // 공개 전에는 false. 미리 보려면 주소 뒤에 ?preview 를 붙여요. (예: …/save-the-date/?preview)
-const OPEN = false;
+const OPEN = true;
 // 서버 주소: 배포한 뒤 workers.dev 주소를 넣어요 (끝에 / 없이). 비어 있으면 '준비 중'이 떠요.
 const API_PROD = "https://save-the-date.wedvoice-su.workers.dev";
 // 시험용: 내 맥에서만 ?api=http://127.0.0.1:8787 로 바꿀 수 있어요
