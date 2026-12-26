@@ -41,7 +41,7 @@ function blankData(){
     hall: "", room: "", addr: "", tel: "", way: "",
     coverText: "", greetTitle: GREETS[0].title, greet: GREETS[0].body,
     parents: { show: false, gf: "", gm: "", bf: "", bm: "", gfLate: false, gmLate: false, bfLate: false, bmLate: false, gRel: "아들", bRel: "딸" },
-    cover: "", og: "", photos: [], music: "",
+    cover: "", og: "", photos: [], music: "", musicFile: "", musicName: "",   // music: "" 없음 · 기본 곡 이름 · "file" = 직접 넣은 파일
     notice: { title: "", body: "" },
     accounts: { show: false, groom: [], bride: [] },
   };
@@ -50,6 +50,8 @@ function blankData(){
 // ===== 상태 =====
 let S = { mode: "new", code: "", id: "", key: "", step: 0, data: blankData(), done: false };
 const PH = {};   // 사진id → { url, blob?, remote? }
+const MU = {};   // 음악 파일 이름(id.mp3 · id.m4a) → { url, blob?, remote? }
+const MAX_SONG = 12_000_000;   // 서버 index.js의 MAX_SONG_BYTES와 같게
 
 function saveDraft(){
   try { localStorage.setItem(DRAFT, JSON.stringify({ mode: S.mode, code: S.code, id: S.id, key: S.key, step: S.step, data: S.data, at: Date.now() })); } catch {}
@@ -82,6 +84,7 @@ const idb = (() => {
 })();
 
 const rid = (n = 12) => { const a = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map(x => a[x % a.length]).join(""); };
+const songRemote = f => `${API}/m/${S.id}/${f}`;
 const remoteUrl = pid => `${API}/p/${S.id}/${pid}.jpg`;
 function photoUrl(pid){ return pid && PH[pid] ? PH[pid].url : ""; }
 
@@ -119,6 +122,39 @@ async function addPhoto(file){
   idb.put(pid, blob);
   return pid;
 }
+// ===== 직접 넣는 음악: mp3 · m4a 그대로 (폰에서 재생되는지 먼저 확인) =====
+const songErr = m => Object.assign(new Error(m), { say: true });
+async function addSong(file){
+  const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const isMp3 = (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 6) !== 0);
+  const isM4a = b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70;
+  if(!isMp3 && !isM4a) throw songErr("mp3 · m4a 음악 파일만 넣을 수 있어요.");
+  if(file.size > MAX_SONG) throw songErr("파일이 너무 커요. 12MB까지 넣을 수 있어요.");
+  const ext = isMp3 ? "mp3" : "m4a";
+  const blob = new Blob([await file.arrayBuffer()], { type: isMp3 ? "audio/mpeg" : "audio/mp4" });
+  const url = URL.createObjectURL(blob);
+  const good = await new Promise(res => {
+    const a = document.createElement("audio");
+    const end = v => { clearTimeout(h); a.onloadedmetadata = a.onerror = null; a.removeAttribute("src"); res(v); };
+    const h = setTimeout(() => end(true), 6000);   // 답이 없으면 막지 않아요
+    a.preload = "metadata"; a.onloadedmetadata = () => end(a.duration > 0); a.onerror = () => end(false); a.src = url;
+  });
+  if(!good){ URL.revokeObjectURL(url); throw songErr("이 파일은 재생할 수 없어요. 다른 파일을 골라 주세요."); }
+  const id = `L${rid(11)}.${ext}`;
+  MU[id] = { url, blob };
+  await idb.put(id, blob);
+  return id;
+}
+function dropSong(){
+  const f = S.data.musicFile;
+  if(f && f[0] === "L" && MU[f] && MU[f].blob){ URL.revokeObjectURL(MU[f].url); delete MU[f]; idb.del(f); }
+  S.data.musicFile = ""; S.data.musicName = "";
+  if(S.data.music === "file") S.data.music = "";
+}
+const songName = d => d.music === "file" ? d.musicName || "내 음악" : INVITE.MUSIC[d.music] ? INVITE.MUSIC[d.music].name : "없음";
+// 갤럭시의 인스타그램 안 브라우저는 파일 고르기가 사진첩만 열어요 (docs/입장-타이밍-큐시트 때 확인된 문의)
+const igAndroid = () => /Android/i.test(navigator.userAgent) && /Instagram/i.test(navigator.userAgent);
+
 // 카톡 미리보기는 2:1로 잘려요 → 표지에서 얼굴이 있을 만한 윗부분(세로 사진은 위에서 38% 쯤)을 2:1로 잘라 따로 만들어요
 async function makeOg(blob){
   const { im, u } = await loadImage(blob);
@@ -149,6 +185,13 @@ async function restorePhotos(){
     } else if(S.id){
       PH[pid] = { url: remoteUrl(pid), remote: true };
     }
+  }
+  const f = S.data.musicFile;
+  if(f && !MU[f]){
+    const blob = f[0] === "L" ? await idb.get(f) : null;
+    if(blob) MU[f] = { url: URL.createObjectURL(blob), blob };
+    else if(f[0] !== "L" && S.id) MU[f] = { url: songRemote(f), remote: true };
+    else dropSong();
   }
   // 못 찾은 사진은 빼요
   if(S.data.cover && !PH[S.data.cover]) S.data.cover = "";
@@ -229,11 +272,12 @@ function ensurePreview(){
     if(e.data.type === "preview-ready"){ PV.ready = true; sendPreview(); }
   });
 }
+function songMap(){ const m = {}; for(const k in MU) m[k] = MU[k].url; return m; }
 function photoMap(){ const m = {}; for(const k in PH) m[k] = PH[k].url; return m; }
 function sendPreview(scroll){
   if(scroll !== undefined) PV.scroll = scroll;
   if(!PV.ready || !PV.frame || !PV.frame.contentWindow) return;
-  PV.frame.contentWindow.postMessage({ type: "render", data: S.data, photos: photoMap(), scrollTo: PV.scroll, credit: false }, location.origin);
+  PV.frame.contentWindow.postMessage({ type: "render", data: S.data, photos: photoMap(), songs: songMap(), scrollTo: PV.scroll, credit: false }, location.origin);
   PV.scroll = null;
 }
 function refresh(scroll){
@@ -292,7 +336,7 @@ function pickMusic(k){
   if(!k || TRY.key === k){ stopTry(); return; }
   if(!TRY.el){ TRY.el = new Audio(); TRY.el.addEventListener("ended", stopTry); }
   if(PV.frame && PV.frame.contentWindow) PV.frame.contentWindow.postMessage({ type: "hush" }, location.origin);   // 옆 미리 보기와 겹치지 않게
-  TRY.key = k; TRY.el.src = INVITE.musicUrl(k); drawTry();
+  TRY.key = k; TRY.el.src = k === "file" ? MU[S.data.musicFile].url : INVITE.musicUrl(k); drawTry();
   TRY.el.play().catch(e => { if(e && e.name === "AbortError") return; if(TRY.key === k) stopTry(); flash("음악을 틀지 못했어요. 다시 눌러 주세요"); });
 }
 document.addEventListener("visibilitychange", () => { if(document.hidden && TRY.key) stopTry(); });
@@ -555,6 +599,15 @@ const FORMS = {
       <p class="hint-s">누르면 골라지고 바로 들려요. 청첩장에서는 하객이 오른쪽 아래 '음악' 버튼을 눌러야 소리가 나요.</p>
       <div class="music" id="music" role="radiogroup" aria-label="배경음악 고르기">
         ${[["", { name: "음악 없이", desc: "조용한 청첩장" }], ...Object.entries(INVITE.MUSIC)].map(([k, m]) => `<button type="button" role="radio" class="mu" data-music="${k}" aria-checked="false"><i class="mu-dot" aria-hidden="true"></i><span class="mu-t"><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span>${k ? `<span class="mu-st">듣기</span>` : ""}</button>`).join("")}
+        ${S.data.musicFile ? `<button type="button" role="radio" class="mu" data-music="file" aria-checked="false"><i class="mu-dot" aria-hidden="true"></i><span class="mu-t"><b>${esc(S.data.musicName || "내 음악")}</b><small>직접 넣은 음악</small></span><span class="mu-st">듣기</span></button>` : ""}
+      </div>
+      <div class="mu-own">
+        <button type="button" class="btn ghost" id="songAdd">${S.data.musicFile ? "다른 파일로 바꾸기" : "내 음악 파일 넣기"}</button>
+        ${S.data.musicFile ? `<button type="button" class="text-btn" id="songDel">내 음악 빼기</button>` : ""}
+        <input type="file" id="songFile" accept=".mp3,.m4a" class="vh" tabindex="-1" aria-hidden="true">
+        <p class="err" id="songErr" aria-live="polite"></p>
+        <p class="hint-s">폰에 저장된 mp3 · m4a 파일, 12MB까지 돼요. 멜론 · 유튜브에서 듣는 곡은 파일이 아니라서 안 돼요.<br>가요나 팝은 저작권자의 허락이 필요할 수 있어요. 써도 되는 음악인지 확인하고 넣어 주세요.</p>
+        ${igAndroid() ? `<p class="hint-s mu-ig"><b>사진첩만 열리나요?</b> 인스타그램 안에서 열어서 그래요. 청첩장을 먼저 만든 뒤, '고치기 링크'를 크롬에서 열면 음악 파일을 넣을 수 있어요.</p>` : ""}
       </div>`;
   },
   extra(){
@@ -591,7 +644,7 @@ const FORMS = {
         ${rowsum("디자인", `${T[d.theme].name} · ${T[d.theme].palettes[d.palette]}${d.cover ? " · 대표 사진 있음" : ""}`, 2, d.theme !== "paper" && !d.cover)}
         ${rowsum("인사말", d.greetTitle, 3)}
         ${rowsum("사진첩", d.photos.length ? `${d.photos.length}장` : "없음", 4)}
-        ${rowsum("배경음악", INVITE.MUSIC[d.music] ? INVITE.MUSIC[d.music].name : "없음", 4)}
+        ${rowsum("배경음악", songName(d), 4)}
         ${rowsum("계좌 · 안내", [nAcc ? `계좌 ${nAcc}개` : "", d.notice.body ? "안내 있음" : ""].filter(Boolean).join(" · ") || "없음", 5)}
       </ul>
       <button type="button" class="btn ghost wide-btn" id="fullPv">청첩장 전체 미리 보기</button>
@@ -601,7 +654,7 @@ const FORMS = {
         <p><b>고치기</b> 만든 뒤에도 '고치기 링크'로 언제든 고칠 수 있어요.</p>
         <p class="pp"><a href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a></p>
       </div>
-      ${edit ? "" : `<label class="agree" id="f-agree"><input type="checkbox" id="agree"><span><b>개인정보 처리방침에 동의해요.</b> 글과 사진은 미국 Cloudflare 서버에 보관되고, 예식일 ${KEEP_DAYS}일 뒤 지워져요.</span></label>`}
+      ${edit ? "" : `<label class="agree" id="f-agree"><input type="checkbox" id="agree"><span><b>개인정보 처리방침에 동의해요.</b> 글과 사진, 음악은 미국 Cloudflare 서버에 보관되고, 예식일 ${KEEP_DAYS}일 뒤 지워져요.</span></label>`}
       <p class="err big-err" id="pubErr" role="alert"></p>
       <button type="button" class="btn main big" id="publish">${edit ? "고친 내용 저장하기" : "청첩장 만들기"}</button>
       ${edit ? `<div class="edit-links">
@@ -653,6 +706,26 @@ const AFTER = {
   gallery(){
     $$("[data-music]").forEach(b => b.onclick = () => pickMusic(b.dataset.music));
     drawTry();
+    const sf = $("#songFile"), sd = $("#songDel");
+    $("#songAdd").onclick = () => { stopTry(); sf.click(); };
+    if(sd) sd.onclick = () => { stopTry(); dropSong(); saveDraft(); drawStep(); refresh(); };
+    sf.onchange = async () => {
+      const f = sf.files[0]; sf.value = ""; if(!f) return;
+      const er = $("#songErr"), data = S.data;
+      er.textContent = "음악을 준비하는 중…"; er.classList.add("busy"); $("#songAdd").disabled = true;
+      try {
+        const id = await addSong(f);
+        if(S.data !== data) return;
+        dropSong();
+        Object.assign(S.data, { music: "file", musicFile: id, musicName: f.name.replace(/\.[^.]+$/, "").normalize("NFC").slice(0, 60) });
+        saveDraft(); refresh();
+        if(STEPS[S.step].key !== "gallery" || S.done) return;
+        drawStep(); flash("음악을 넣었어요. '듣기'로 확인해 보세요");
+        const row = $('[data-music="file"]'); if(row) row.scrollIntoView({ block: "center" });
+      } catch(e){
+        er.classList.remove("busy"); er.textContent = e && e.say ? e.message : "이 파일은 열 수 없어요. 다른 파일을 골라 주세요."; $("#songAdd").disabled = false;
+      }
+    };
     const file = $("#galFile"), err = $("#galErr");
     const add = $("#galAdd"); if(add) add.onclick = () => file.click();
     file.onchange = async () => {
@@ -781,6 +854,17 @@ async function publish(){
       if(S.data.og === lp) S.data.og = r.pid;
       S.data.photos = S.data.photos.map(p => p === lp ? r.pid : p);
       URL.revokeObjectURL(PH[lp].url); delete PH[lp]; idb.del(lp);
+      saveDraft();
+    }
+    // 직접 넣은 음악: 고른 때만 올려요 (기본 곡으로 바꿨으면 빼요)
+    if(S.data.music !== "file" && S.data.musicFile) dropSong();
+    const lf = S.data.musicFile;
+    if(lf && MU[lf] && MU[lf].blob){
+      say("음악 올리는 중…");
+      const r = await api(`/api/invites/${S.id}/music`, { method: "POST", type: MU[lf].blob.type, body: MU[lf].blob, key: S.key });
+      MU[r.file] = { url: songRemote(r.file), remote: true };
+      S.data.musicFile = r.file;
+      URL.revokeObjectURL(MU[lf].url); delete MU[lf]; idb.del(lf);
       saveDraft();
     }
     say("마무리하는 중…");

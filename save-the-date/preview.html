@@ -22,9 +22,9 @@
     var m = e.data;
     if(m.type === "hush"){ INVITE.hush(); return; }
     if(m.type === "render"){
-      var photos = m.photos || {};
+      var photos = m.photos || {}, songs = m.songs || {};
       var keep = window.scrollY;
-      INVITE.mount(el, m.data, { photo: function(pid){ return photos[pid] || ""; }, credit: m.credit !== false, mode: "preview", link: m.link || "" });
+      INVITE.mount(el, m.data, { photo: function(pid){ return photos[pid] || ""; }, song: function(f){ return songs[f] || ""; }, credit: m.credit !== false, mode: "preview", link: m.link || "" });
       if(lastTheme && lastTheme !== m.data.theme) keep = 0;
       lastTheme = m.data.theme;
       document.body.className = "inv-page is-preview t-" + m.data.theme;

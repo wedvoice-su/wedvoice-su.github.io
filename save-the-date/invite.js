@@ -187,9 +187,14 @@ const MUSIC = {
 const BASE = (document.currentScript && document.currentScript.src || location.href).replace(/[^/]*$/, "");
 const musicUrl = k => `${BASE}music/${k}.mp3`;
 const hasMusic = k => Object.prototype.hasOwnProperty.call(MUSIC, k);
+// 들려줄 곡 주소: 기본 6곡 · 직접 넣은 파일(music = "file")은 cfg.song이 주소를 알려 줘요. 없으면 "" = 버튼 없음
+function songUrl(d, cfg){
+  if(d.music === "file") return d.musicFile && typeof cfg.song === "function" ? cfg.song(d.musicFile) || "" : "";
+  return hasMusic(d.music) ? musicUrl(d.music) : "";
+}
 // 폰 브라우저는 저절로 소리 나는 것을 막아요 → 하객이 버튼을 눌렀을 때만 켜고, 그때 처음 내려받아요.
 // 미리 보기는 글자를 고칠 때마다 다시 그려져서, 소리는 화면 밖에 하나만 두고 버튼만 다시 이어요.
-const BGM = { el: null, key: "", btn: null, on: false, away: false };
+const BGM = { el: null, url: "", btn: null, on: false, away: false };
 function bgmDraw(){
   const b = BGM.btn; if(!b) return;
   b.classList.toggle("on", BGM.on);
@@ -202,14 +207,13 @@ async function bgmPlay(){
     // 전화가 오거나 이어폰을 빼서 폰이 멈췄을 때도 버튼이 맞게
     BGM.el.addEventListener("pause", () => { if(BGM.el.paused && !BGM.away && BGM.on){ BGM.on = false; bgmDraw(); } });
   }
-  const url = musicUrl(BGM.key);
-  if(BGM.el.src !== url) BGM.el.src = url;
+  if(BGM.el.src !== BGM.url) BGM.el.src = BGM.url;
   BGM.on = true; bgmDraw();
   try { await BGM.el.play(); return true; }
   catch(e){ if(e && e.name === "AbortError") return true; BGM.on = false; bgmDraw(); return false; }
 }
-function bgmWire(root, key){
-  if(BGM.key !== key){ bgmStop(); BGM.key = key; }
+function bgmWire(root, url){
+  if(BGM.url !== url){ bgmStop(); BGM.url = url; }
   BGM.btn = root.querySelector(".bgm");
   if(!BGM.btn) return;
   BGM.btn.onclick = async () => {
@@ -509,7 +513,7 @@ function html(v){
     ${accountSec(v)}
     ${endSec(v)}
     <div class="toast" role="status" aria-live="polite"></div>
-  </div>${hasMusic(v.d.music) ? `<button type="button" class="bgm" aria-label="음악 켜기">${ICON.note}<span>음악</span></button>` : ""}</div>`;
+  </div>${songUrl(v.d, v.cfg) ? `<button type="button" class="bgm" aria-label="음악 켜기">${ICON.note}<span>음악</span></button>` : ""}</div>`;
 }
 
 // ===== 글꼴 =====
@@ -682,7 +686,7 @@ function mount(el, data, cfg){
   const inv = el.querySelector(".inv");
   if(fresh && !matchMedia("(prefers-reduced-motion: reduce)").matches) inv.classList.add("enter");
   wire(el, v);
-  bgmWire(el, hasMusic(data && data.music) ? data.music : "");
+  bgmWire(el, songUrl(v.d, v.cfg));
   const cleanup = [startDday(el), reveal(el, fresh)];
   state.set(el, { sig, cleanup });
   return v;
@@ -696,7 +700,7 @@ function boot(){
   const data = JSON.parse(document.getElementById("inv-data").textContent);
   const cfg = JSON.parse(document.getElementById("inv-config").textContent);
   const el = document.getElementById("inv");
-  const v = mount(el, data, { photo: pid => cfg.photoBase + pid + ".jpg", credit: cfg.credit, mode: "live", link: location.origin + "/" + cfg.id });
+  const v = mount(el, data, { photo: pid => cfg.photoBase + pid + ".jpg", song: f => cfg.songBase ? cfg.songBase + f : "", credit: cfg.credit, mode: "live", link: location.origin + "/" + cfg.id });
   document.body.classList.add("t-" + v.theme, "p-" + v.pal);
   const tc = document.querySelector('meta[name="theme-color"]');
   if(tc) tc.setAttribute("content", PAGE_BG[v.theme][v.pal]);

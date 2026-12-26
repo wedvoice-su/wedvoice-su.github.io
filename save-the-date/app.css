@@ -139,6 +139,11 @@ body.in-steps .form input,body.in-steps .form textarea,body.in-steps .form selec
 .mu-t small{font-size:13px;color:var(--sub)}
 .mu-st{flex:0 0 auto;font-size:14px;font-weight:700;color:var(--sub)}
 .mu.playing .mu-st{color:var(--accent)}
+.mu-t b{overflow-wrap:anywhere}
+.mu-own{display:flex;flex-direction:column;gap:8px}
+.mu-own .text-btn{align-self:center;min-height:44px}
+.mu-ig{background:var(--card);border-radius:12px;padding:12px 14px}
+.mu-ig b{color:var(--ink)}
 
 /* 계좌 */
 .acc-row{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}

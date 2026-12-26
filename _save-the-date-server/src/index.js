@@ -4,10 +4,13 @@
 //   codes/<코드>.json        선물 코드 하나 = 청첩장 하나. { created, used: null | { id, at } }
 //   inv/<id>/data.json       청첩장 내용 (공개해도 되는 것만) · customMetadata.expire = 지울 날짜
 //   inv/<id>/meta.json       수정 열쇠 해시 · 코드 · 만든 날 (공개 안 함)
+//   inv/<id>/m/<음악id>.mp3  직접 넣은 배경음악 (mp3 · m4a)
 //   inv/<id>/p/<사진id>.jpg  사진 (브라우저에서 줄이고 위치정보를 지운 JPEG)
 //
 // 주소
 //   GET  /<id>                         하객이 보는 청첩장 (카톡 미리보기 태그 포함)
+//   GET  /m/<id>/<음악id>.mp3           직접 넣은 배경음악 (이어 받기 Range 지원 — 아이폰은 이게 없으면 재생 안 됨)
+//   POST /api/invites/<id>/music       mp3 · m4a 본문 (x-edit-key) → { file }
 //   GET  /p/<id>/<사진id>               사진
 //   POST /api/codes/check              { code } → 쓸 수 있는 코드인지
 //   POST /api/invites                  { code, data } → { id, key, url }
@@ -30,6 +33,9 @@ const MAX_STORED = 24;
 // 지운 사진이 남의 캐시에 오래 남지 않게: 각자 폰에만 하루
 const PHOTO_CACHE = "private, max-age=86400";  // 바꾸는 중에 잠깐 남는 사진까지 포함한 상한
 const MAX_PHOTO_BYTES = 1_600_000;
+const MAX_SONG_BYTES = 12_000_000;   // save-the-date/app.js의 MAX_SONG과 같게
+const MAX_STORED_SONGS = 3;          // 바꾸는 중에 잠깐 남는 것까지
+const SONG_TYPES = { "audio/mpeg": "mp3", "audio/mp4": "m4a" };
 const MAX_BODY = 64_000;
 const THEMES = ["editorial", "classic", "arch", "poster", "film", "paper"];
 
@@ -71,6 +77,7 @@ async function route(req, env, ctx) {
       if (parts.length === 3 && method === "PUT") return updateInvite(req, env, id);
       if (parts.length === 3 && method === "DELETE") return deleteInvite(req, env, id);
       if (parts.length === 4 && parts[3] === "photos" && method === "POST") return addPhoto(req, env, id);
+      if (parts.length === 4 && parts[3] === "music" && method === "POST") return addSong(req, env, id);
     }
     if (parts[1] === "admin") {
       requireAdmin(req, env);
@@ -89,6 +96,9 @@ async function route(req, env, ctx) {
 
   const photo = /^\/p\/([A-Za-z0-9]{10})\/([A-Za-z0-9]{12})\.jpg$/.exec(path);
   if (photo) return servePhoto(env, photo[1], photo[2]);
+
+  const song = /^\/m\/([A-Za-z0-9]{10})\/([A-Za-z0-9]{12}\.(?:mp3|m4a))$/.exec(path);
+  if (song) return serveSong(req, env, song[1], song[2]);
 
   const view = /^\/([A-Za-z0-9]{10})\/?$/.exec(path);
   if (view) return viewPage(env, url, view[1]);
@@ -183,6 +193,7 @@ async function createInvite(req, env, url) {
 function publicData(d) {
   const o = JSON.parse(JSON.stringify(d));
   if (!o.parents || !o.parents.show) o.parents = { show: false };
+  delete o.musicName;   // 파일 이름은 고치는 사람만 봐요
   if (!o.accounts || !o.accounts.show) o.accounts = { show: false, groom: [], bride: [] };
   return o;
 }
@@ -197,15 +208,17 @@ async function updateInvite(req, env, id) {
   const meta = await requireKey(req, env, id);
   const body = await readJson(req);
   const stored = await listPhotos(env, id);
-  const data = sanitize(body.data, stored);
+  const songs = await listSongs(env, id);
+  const data = sanitize(body.data, stored, songs);
   const expire = expireOf(data.date, env);
   await putData(env, id, data, expire);
   meta.updated = new Date().toISOString();
   meta.expire = expire;
   await env.BUCKET.put(`inv/${id}/meta.json`, JSON.stringify(meta), { httpMetadata: { contentType: "application/json" } });
-  // 내용에서 빠진 사진은 지우기
+  // 내용에서 빠진 사진 · 음악은 지우기
   const keep = new Set([data.cover, data.og, ...data.photos].filter(Boolean));
-  const gone = stored.filter(p => !keep.has(p)).map(p => `inv/${id}/p/${p}.jpg`);
+  const gone = stored.filter(p => !keep.has(p)).map(p => `inv/${id}/p/${p}.jpg`)
+    .concat(songs.filter(f => f !== data.musicFile).map(f => `inv/${id}/m/${f}`));
   if (gone.length) await env.BUCKET.delete(gone);
   return json(req, env, { ok: true });
 }
@@ -235,6 +248,54 @@ async function addPhoto(req, env, id) {
     fail(409, "too_many", "사진이 너무 많아요. 안 쓰는 사진을 빼고 저장한 뒤 다시 해 주세요.");
   }
   return json(req, env, { pid });
+}
+
+// 음악은 커서 메모리에 다 읽지 않고 저장소로 바로 흘려보내요 (길이는 content-length로 먼저 확인)
+async function addSong(req, env, id) {
+  await requireKey(req, env, id);
+  const type = (req.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const ext = Object.prototype.hasOwnProperty.call(SONG_TYPES, type) ? SONG_TYPES[type] : "";
+  if (!ext) fail(415, "type", "mp3 · m4a 음악 파일만 넣을 수 있어요.");
+  const len = parseInt(req.headers.get("content-length") || "0", 10);
+  if (!req.body || !(len > 0)) fail(411, "length", "음악 파일을 읽을 수 없어요. 다시 골라 주세요.");
+  if (len > MAX_SONG_BYTES) fail(413, "too_big", "음악 파일이 너무 커요. 12MB까지 넣을 수 있어요.");
+  if ((await listSongs(env, id)).length >= MAX_STORED_SONGS) fail(409, "too_many", "음악을 여러 번 바꿨어요. '음악 없이'로 한 번 저장한 뒤 다시 넣어 주세요.");
+  const file = `${rand(ID_ALPHA, PID_LEN)}.${ext}`, key = `inv/${id}/m/${file}`;
+  await env.BUCKET.put(key, req.body, { httpMetadata: { contentType: type, cacheControl: PHOTO_CACHE } });
+  const head = await env.BUCKET.get(key, { range: { offset: 0, length: 12 } });
+  const b = new Uint8Array(await head.arrayBuffer());
+  const good = ext === "mp3"
+    ? (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 6) !== 0)
+    : b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70;
+  if (!good || head.size > MAX_SONG_BYTES) { await env.BUCKET.delete(key); fail(415, "type", "mp3 · m4a 음악 파일만 넣을 수 있어요."); }
+  return json(req, env, { file });
+}
+async function listSongs(env, id) {
+  const r = await env.BUCKET.list({ prefix: `inv/${id}/m/`, limit: 20 });
+  return r.objects.map(o => o.key.slice(`inv/${id}/m/`.length));
+}
+async function serveSong(req, env, id, file) {
+  const key = `inv/${id}/m/${file}`;
+  const h = {
+    "content-type": file.endsWith(".mp3") ? "audio/mpeg" : "audio/mp4",
+    "cache-control": PHOTO_CACHE, "accept-ranges": "bytes",
+    "x-content-type-options": "nosniff", "content-security-policy": "sandbox",
+  };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") || "");
+  if (!m || (!m[1] && !m[2])) {
+    const obj = await env.BUCKET.get(key);
+    if (!obj) return new Response("Not found", { status: 404 });
+    return new Response(obj.body, { headers: { ...h, "content-length": String(obj.size) } });
+  }
+  const meta = await env.BUCKET.head(key);
+  if (!meta) return new Response("Not found", { status: 404 });
+  const size = meta.size;
+  const start = m[1] ? parseInt(m[1], 10) : Math.max(0, size - parseInt(m[2], 10));
+  const end = m[1] && m[2] ? Math.min(size - 1, parseInt(m[2], 10)) : size - 1;
+  if (start >= size || end < start) return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+  const obj = await env.BUCKET.get(key, { range: { offset: start, length: end - start + 1 } });
+  if (!obj) return new Response("Not found", { status: 404 });
+  return new Response(obj.body, { status: 206, headers: { ...h, "content-length": String(end - start + 1), "content-range": `bytes ${start}-${end}/${size}` } });
 }
 
 async function requireKey(req, env, id) {
@@ -298,8 +359,9 @@ function str(v, max) {
   return String(v == null ? "" : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, max);
 }
 function bool(v) { return v === true; }
-function sanitize(d, storedPhotos) {
+function sanitize(d, storedPhotos, storedSongs = []) {
   d = d && typeof d === "object" ? d : {};
+  const ownSong = d.music === "file" && typeof d.musicFile === "string" && storedSongs.includes(d.musicFile);
   const okPid = p => typeof p === "string" && /^[A-Za-z0-9]{12}$/.test(p) && (storedPhotos.length === 0 ? false : storedPhotos.includes(p));
   const p = d.parents && typeof d.parents === "object" ? d.parents : {};
   const a = d.accounts && typeof d.accounts === "object" ? d.accounts : {};
@@ -336,7 +398,9 @@ function sanitize(d, storedPhotos) {
     },
     cover: okPid(d.cover) ? d.cover : "",
     og: okPid(d.og) ? d.og : "",   // 카톡 미리보기용 2:1 사진 (표지에서 잘라 만든 것)
-    music: MUSIC.includes(d.music) ? d.music : "",
+    music: ownSong ? "file" : MUSIC.includes(d.music) ? d.music : "",
+    musicFile: ownSong ? d.musicFile : "",
+    musicName: ownSong ? str(d.musicName, 60) : "",
     photos: [...new Set(photos)].slice(0, MAX_PHOTOS),
     way: str(d.way, 500),
     notice: { title: str(n.title, 30), body: str(n.body, 400) },
@@ -390,7 +454,7 @@ async function csp(env) {
     `style-src ${asset} https://fonts.googleapis.com 'unsafe-inline'`,
     "font-src https://fonts.gstatic.com",
     `img-src 'self' ${asset} data:`,
-    `media-src ${asset}`,
+    `media-src 'self' ${asset}`,
     "base-uri 'none'", "object-src 'none'", "form-action 'none'", "frame-ancestors 'none'",
   ].join("; ");
 }
@@ -404,7 +468,7 @@ async function viewPage(env, url, id) {
   const asset = env.ASSET_BASE;
   const pic = data.og || data.cover;
   const image = pic ? `${url.origin}/p/${id}/${pic}.jpg` : `${asset}og-default.jpg`;
-  const config = { id, photoBase: `${url.origin}/p/${id}/`, credit: env.CREDIT !== "0", maker: env.MAKER_URL };
+  const config = { id, photoBase: `${url.origin}/p/${id}/`, songBase: `${url.origin}/m/${id}/`, credit: env.CREDIT !== "0", maker: env.MAKER_URL };
   const html = `<!DOCTYPE html>
 <html lang="ko"><head>
 <meta charset="utf-8">
