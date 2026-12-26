@@ -128,6 +128,18 @@ body.in-steps .form input,body.in-steps .form textarea,body.in-steps .form selec
 .gal-add small{font-size:13px;font-weight:700}
 .gal-count{font-size:13px;color:var(--sub);margin:0}
 
+/* 배경음악 */
+.music{display:flex;flex-direction:column;gap:8px}
+.mu{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:10px 14px;text-align:left;color:var(--ink);font:inherit}
+.mu.on{border-color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.mu-dot{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--sub);flex:0 0 auto}
+.mu.on .mu-dot{border:6px solid var(--accent)}
+.mu-t{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}
+.mu-t b{font-size:16px}
+.mu-t small{font-size:13px;color:var(--sub)}
+.mu-st{flex:0 0 auto;font-size:14px;font-weight:700;color:var(--sub)}
+.mu.playing .mu-st{color:var(--accent)}
+
 /* 계좌 */
 .acc-row{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .acc-row select{grid-column:1 / 2}

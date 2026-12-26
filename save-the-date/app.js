@@ -1,5 +1,5 @@
 // 모바일 청첩장 만들기 — 25쌍에게만 드리는 크리스마스 선물 (선물 코드가 있어야 만들 수 있어요)
-// 화면 순서: 첫 화면(코드) → 7단계(두 사람 · 예식장 · 디자인 · 인사말 · 사진첩 · 계좌·안내 · 미리 보고 만들기) → 완성
+// 화면 순서: 첫 화면(코드) → 7단계(두 사람 · 예식장 · 디자인 · 인사말 · 사진첩과 음악 · 계좌·안내 · 미리 보고 만들기) → 완성
 // 청첩장 그림은 invite.js(하객 화면과 같은 파일), 미리 보기는 preview.html iframe.
 // 저장: 서버(Cloudflare Worker, _save-the-date-server/) · 만드는 중인 글은 이 폰의 localStorage, 사진은 IndexedDB
 
@@ -25,7 +25,7 @@ const STEPS = [
   { key: "hall",    title: "예식장",              lead: "하객이 지도 앱으로 바로 찾아올 수 있게 적어 주세요.", scroll: ".sec-where" },
   { key: "design",  title: "대표 사진과 디자인",  lead: "사진을 넣고 디자인을 눌러 보세요. 내 사진으로 바로 보여 드려요.", scroll: ".cv" },
   { key: "greet",   title: "인사말",              lead: "마음에 드는 문장을 고르고, 우리 말로 고쳐도 돼요.",    scroll: ".sec-greet" },
-  { key: "gallery", title: "사진첩",              lead: `하객이 넘겨 보는 사진이에요. ${MAX_GALLERY}장까지 넣을 수 있어요.`, scroll: ".sec-gallery" },
+  { key: "gallery", title: "사진첩과 음악",       lead: "하객이 넘겨 보는 사진과 배경음악이에요. 둘 다 비워 둬도 돼요.", scroll: ".sec-gallery" },
   { key: "extra",   title: "계좌와 안내",         lead: "넣고 싶을 때만 적어 주세요. 비워 두면 청첩장에 안 보여요.", scroll: ".sec-account" },
   { key: "review",  title: "미리 보고 만들기",    lead: "", scroll: null },
 ];
@@ -41,7 +41,7 @@ function blankData(){
     hall: "", room: "", addr: "", tel: "", way: "",
     coverText: "", greetTitle: GREETS[0].title, greet: GREETS[0].body,
     parents: { show: false, gf: "", gm: "", bf: "", bm: "", gfLate: false, gmLate: false, bfLate: false, bmLate: false, gRel: "아들", bRel: "딸" },
-    cover: "", og: "", photos: [],
+    cover: "", og: "", photos: [], music: "",
     notice: { title: "", body: "" },
     accounts: { show: false, groom: [], bride: [] },
   };
@@ -241,6 +241,7 @@ function refresh(scroll){
   PV.timer = setTimeout(() => sendPreview(scroll), 120);
 }
 function openPreview(withCtrl){
+  stopTry();
   ensurePreview();
   const ctrl = PV.box.querySelector(".pv-ctrl");
   ctrl.hidden = !withCtrl;
@@ -255,6 +256,7 @@ function openPreview(withCtrl){
 function closePreview(fromPop){
   if(!PV.box || !PV.box.classList.contains("open")) return;
   PV.box.classList.remove("open");
+  if(PV.frame.contentWindow) PV.frame.contentWindow.postMessage({ type: "hush" }, location.origin);   // 미리 보기에서 켠 음악 끄기
   document.body.classList.remove("pv-on");
   if(fromPop !== true && history.state && history.state.pv) history.back();
   if(S.step === 2 && $("#themes")) drawStep();
@@ -275,8 +277,29 @@ function setTheme(k){
   saveDraft();
 }
 
+// ===== 배경음악 들어 보기 =====
+const TRY = { el: null, key: "" };
+function stopTry(){ TRY.key = ""; if(TRY.el) TRY.el.pause(); drawTry(); }
+function drawTry(){
+  $$("[data-music]").forEach(b => {
+    const k = b.dataset.music, on = (S.data.music || "") === k, playing = !!k && TRY.key === k;
+    b.classList.toggle("on", on); b.classList.toggle("playing", playing); b.setAttribute("aria-checked", on);
+    const st = b.querySelector(".mu-st"); if(st) st.textContent = playing ? "멈추기" : "듣기";
+  });
+}
+function pickMusic(k){
+  S.data.music = k; saveDraft(); refresh();
+  if(!k || TRY.key === k){ stopTry(); return; }
+  if(!TRY.el){ TRY.el = new Audio(); TRY.el.addEventListener("ended", stopTry); }
+  if(PV.frame && PV.frame.contentWindow) PV.frame.contentWindow.postMessage({ type: "hush" }, location.origin);   // 옆 미리 보기와 겹치지 않게
+  TRY.key = k; TRY.el.src = INVITE.musicUrl(k); drawTry();
+  TRY.el.play().catch(e => { if(e && e.name === "AbortError") return; if(TRY.key === k) stopTry(); flash("음악을 틀지 못했어요. 다시 눌러 주세요"); });
+}
+document.addEventListener("visibilitychange", () => { if(document.hidden && TRY.key) stopTry(); });
+
 // ===== 첫 화면 =====
 function home(){
+  stopTry();
   document.body.classList.add("is-cover");
   document.body.classList.remove("in-steps", "wide-pv");
   app.className = "wrap cover std-home";
@@ -377,6 +400,7 @@ window.addEventListener("popstate", e => {
 });
 
 function drawStep(){
+  stopTry();
   ensurePreview();
   document.body.classList.remove("is-cover");
   document.body.classList.add("in-steps");
@@ -526,7 +550,12 @@ const FORMS = {
       <input type="file" id="galFile" accept="image/*" multiple class="vh" tabindex="-1" aria-hidden="true">
       <p class="gal-count">${ph.length} / ${MAX_GALLERY}장 · 넣은 순서대로 보여요. ← 를 누르면 앞으로 가요.</p>
       <p class="err" id="galErr" aria-live="polite"></p>
-      <p class="trust">사진첩은 비워 둬도 돼요. 비우면 청첩장에 사진첩이 안 보여요.</p>`;
+      <p class="trust">비우면 청첩장에 사진첩이 안 보여요.</p>
+      <h3 class="sub-h">배경음악 <em class="opt">선택</em></h3>
+      <p class="hint-s">누르면 골라지고 바로 들려요. 청첩장에서는 하객이 오른쪽 아래 '음악' 버튼을 눌러야 소리가 나요.</p>
+      <div class="music" id="music" role="radiogroup" aria-label="배경음악 고르기">
+        ${[["", { name: "음악 없이", desc: "조용한 청첩장" }], ...Object.entries(INVITE.MUSIC)].map(([k, m]) => `<button type="button" role="radio" class="mu" data-music="${k}" aria-checked="false"><i class="mu-dot" aria-hidden="true"></i><span class="mu-t"><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span>${k ? `<span class="mu-st">듣기</span>` : ""}</button>`).join("")}
+      </div>`;
   },
   extra(){
     const a = S.data.accounts;
@@ -562,6 +591,7 @@ const FORMS = {
         ${rowsum("디자인", `${T[d.theme].name} · ${T[d.theme].palettes[d.palette]}${d.cover ? " · 대표 사진 있음" : ""}`, 2, d.theme !== "paper" && !d.cover)}
         ${rowsum("인사말", d.greetTitle, 3)}
         ${rowsum("사진첩", d.photos.length ? `${d.photos.length}장` : "없음", 4)}
+        ${rowsum("배경음악", INVITE.MUSIC[d.music] ? INVITE.MUSIC[d.music].name : "없음", 4)}
         ${rowsum("계좌 · 안내", [nAcc ? `계좌 ${nAcc}개` : "", d.notice.body ? "안내 있음" : ""].filter(Boolean).join(" · ") || "없음", 5)}
       </ul>
       <button type="button" class="btn ghost wide-btn" id="fullPv">청첩장 전체 미리 보기</button>
@@ -621,6 +651,8 @@ const AFTER = {
     });
   },
   gallery(){
+    $$("[data-music]").forEach(b => b.onclick = () => pickMusic(b.dataset.music));
+    drawTry();
     const file = $("#galFile"), err = $("#galErr");
     const add = $("#galAdd"); if(add) add.onclick = () => file.click();
     file.onchange = async () => {

@@ -19,7 +19,7 @@ ALLOWED_ORIGINS = "https://wedvoice-su.github.io"
 CREDIT = "0"   # 사회자님 12/17 "끄기 (하객에게 해봤자 의미없음)"
 # 예식일 며칠 뒤에 자동으로 지울지
 KEEP_DAYS = "30"
-ASSET_V = "1"   # invite.js·invite.css를 고치면 숫자를 올려서 하객 폰의 옛 파일을 새로 받게 해요
+ASSET_V = "2"   # invite.js·invite.css를 고치면 숫자를 올려서 하객 폰의 옛 파일을 새로 받게 해요
 
 # 매일 새벽 3시(한국) = 18시(UTC)에 지난 청첩장 지우기
 [triggers]

@@ -170,8 +170,62 @@ const ICON = {
   right: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   phone: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 2.5h-2A1.5 1.5 0 0 0 3 4c0 7 6 13 13 13a1.5 1.5 0 0 0 1.5-1.5v-2l-3.5-1.5-1.5 1.5c-2-1-4-3-5-5L9 7 7.5 3.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`,
   pin: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 18s-5.5-5.2-5.5-9.5a5.5 5.5 0 0 1 11 0C15.5 12.8 10 18 10 18z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="8.5" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`,
+  note: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 14.5V4.5l8-1.5v10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="5.5" cy="14.5" r="2" fill="currentColor"/><circle cx="13.5" cy="13" r="2" fill="currentColor"/></svg>`,
   heart: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16.5S3 12.3 3 7.6A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 7 1.6c0 4.7-7 8.9-7 8.9z" fill="currentColor"/></svg>`,
 };
+
+// ===== 배경음악 =====
+// 저작권이 풀린 녹음만 (출처: music/CREDITS.txt). 곡을 넣고 빼면 서버 index.js의 MUSIC도 같이 고쳐요.
+const MUSIC = {
+  canon: { name: "캐논", desc: "파헬벨 · 현악 합주" },
+  air: { name: "G선상의 아리아", desc: "바흐 · 현악 합주" },
+  prelude: { name: "프렐류드 1번", desc: "바흐 · 맑은 피아노" },
+  gymnopedie: { name: "짐노페디 1번", desc: "사티 · 느린 피아노" },
+  traumerei: { name: "트로이메라이", desc: "슈만 · 포근한 피아노" },
+  nocturne: { name: "녹턴 2번", desc: "쇼팽 · 우아한 피아노" },
+};
+const BASE = (document.currentScript && document.currentScript.src || location.href).replace(/[^/]*$/, "");
+const musicUrl = k => `${BASE}music/${k}.mp3`;
+const hasMusic = k => Object.prototype.hasOwnProperty.call(MUSIC, k);
+// 폰 브라우저는 저절로 소리 나는 것을 막아요 → 하객이 버튼을 눌렀을 때만 켜고, 그때 처음 내려받아요.
+// 미리 보기는 글자를 고칠 때마다 다시 그려져서, 소리는 화면 밖에 하나만 두고 버튼만 다시 이어요.
+const BGM = { el: null, key: "", btn: null, on: false, away: false };
+function bgmDraw(){
+  const b = BGM.btn; if(!b) return;
+  b.classList.toggle("on", BGM.on);
+  b.setAttribute("aria-label", BGM.on ? "음악 끄기" : "음악 켜기");
+}
+function bgmStop(){ BGM.on = false; BGM.away = false; if(BGM.el) BGM.el.pause(); bgmDraw(); }
+async function bgmPlay(){
+  if(!BGM.el){
+    BGM.el = new Audio(); BGM.el.loop = true;
+    // 전화가 오거나 이어폰을 빼서 폰이 멈췄을 때도 버튼이 맞게
+    BGM.el.addEventListener("pause", () => { if(BGM.el.paused && !BGM.away && BGM.on){ BGM.on = false; bgmDraw(); } });
+  }
+  const url = musicUrl(BGM.key);
+  if(BGM.el.src !== url) BGM.el.src = url;
+  BGM.on = true; bgmDraw();
+  try { await BGM.el.play(); return true; }
+  catch(e){ if(e && e.name === "AbortError") return true; BGM.on = false; bgmDraw(); return false; }
+}
+function bgmWire(root, key){
+  if(BGM.key !== key){ bgmStop(); BGM.key = key; }
+  BGM.btn = root.querySelector(".bgm");
+  if(!BGM.btn) return;
+  BGM.btn.onclick = async () => {
+    BGM.btn.classList.add("small");
+    if(BGM.on){ bgmStop(); return; }
+    if(!(await bgmPlay())) toast(root, "음악을 켜지 못했어요. 다시 눌러 주세요");
+  };
+  if(BGM.on) BGM.btn.classList.add("small");
+  bgmDraw();
+}
+// 다른 앱으로 가면 멈추고, 돌아오면 이어서
+document.addEventListener("visibilitychange", () => {
+  if(!BGM.el) return;
+  if(document.hidden){ if(BGM.on){ BGM.away = true; BGM.el.pause(); } }
+  else if(BGM.away){ BGM.away = false; bgmPlay(); }
+});
 
 // ===== 표지 =====
 // 사진이 없으면: 하객 화면에서는 테마가 글자 표지로 바뀌고, 미리 보기에서만 '대표 사진' 자리를 알려 줘요.
@@ -455,7 +509,7 @@ function html(v){
     ${accountSec(v)}
     ${endSec(v)}
     <div class="toast" role="status" aria-live="polite"></div>
-  </div></div>`;
+  </div>${hasMusic(v.d.music) ? `<button type="button" class="bgm" aria-label="음악 켜기">${ICON.note}<span>음악</span></button>` : ""}</div>`;
 }
 
 // ===== 글꼴 =====
@@ -628,6 +682,7 @@ function mount(el, data, cfg){
   const inv = el.querySelector(".inv");
   if(fresh && !matchMedia("(prefers-reduced-motion: reduce)").matches) inv.classList.add("enter");
   wire(el, v);
+  bgmWire(el, hasMusic(data && data.music) ? data.music : "");
   const cleanup = [startDday(el), reveal(el, fresh)];
   state.set(el, { sig, cleanup });
   return v;
@@ -646,5 +701,5 @@ function boot(){
   const tc = document.querySelector('meta[name="theme-color"]');
   if(tc) tc.setAttribute("content", PAGE_BG[v.theme][v.pal]);
 }
-window.INVITE = { THEMES, GREETS, mount, boot, prep, given };
+window.INVITE = { THEMES, GREETS, MUSIC, musicUrl, hush: bgmStop, mount, boot, prep, given };
 })();

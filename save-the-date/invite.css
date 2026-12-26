@@ -425,6 +425,21 @@ html.lbx-open, html.lbx-open body { overflow: hidden; }
 }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 
+/* 배경음악 버튼: 처음엔 글자까지, 한 번 누르면 동그라미만 */
+.bgm {
+  position: fixed; z-index: 50; right: max(14px, calc(50vw - 226px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 44px; padding: 0 13px 0 10px; border: 0; border-radius: 999px;
+  background: rgba(24, 22, 20, .78); color: #fff; font: 600 13.5px/1 var(--f-ui); cursor: pointer; box-shadow: 0 3px 12px rgba(0, 0, 0, .2);
+}
+.bgm svg { width: 20px; height: 20px; flex: 0 0 auto; }
+.bgm.small { padding: 0; }
+.bgm.small span { display: none; }
+.bgm.on svg { animation: bgm-beat 1.6s ease-in-out infinite; }
+.bgm.small:not(.on)::after { content: ""; position: absolute; width: 26px; height: 2px; border-radius: 2px; background: currentColor; transform: rotate(-45deg); }
+.bgm:focus-visible { outline: 3px solid var(--ac); outline-offset: 3px; }
+@keyframes bgm-beat { 50% { transform: translateY(-2px) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .bgm.on svg { animation: none; } }
+
 /* 사진 크게 보기 */
 .lbx { position: fixed; inset: 0; z-index: 100; background: rgba(12, 11, 10, .95); display: flex; align-items: center; justify-content: center; animation: inv-fade .25s ease; touch-action: pan-y; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
 .lbx-stage { position: absolute; inset: 56px 0 64px; display: flex; align-items: center; justify-content: center; }
@@ -486,7 +501,8 @@ html.lbx-open, html.lbx-open body { overflow: hidden; }
 
 /* 어두운 색(블랙·버건디·네이비) */
 .t-editorial.p-b .pearl, .t-classic.p-c .pearl, .t-poster.p-c .pearl { background: radial-gradient(circle at 34% 30%, #fff 0 18%, #e8dcc6 45%, #a8987c 100%); }
-.t-editorial.p-b .toast, .t-classic.p-c .toast, .t-poster.p-c .toast { background: rgba(255, 250, 242, .94); color: #1c1a18; }
+.t-editorial.p-b .toast, .t-classic.p-c .toast, .t-poster.p-c .toast,
+.t-editorial.p-b .bgm, .t-classic.p-c .bgm, .t-poster.p-c .bgm { background: rgba(255, 250, 242, .94); color: #1c1a18; }
 
 /* ===== 6. 움직임 ===== */
 .rv { opacity: 0; transform: translateY(22px); transition: opacity .9s ease, transform .9s cubic-bezier(.2, .7, .2, 1); }

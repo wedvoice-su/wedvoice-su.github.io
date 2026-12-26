@@ -24,6 +24,7 @@ const ID_LEN = 10;      // 청첩장 주소: 56^10 ≈ 3×10^17 → 맞혀 볼 �
 const KEY_LEN = 32;     // 수정 열쇠
 const PID_LEN = 12;     // 사진 이름
 const CODE_LEN = 8;     // 선물 코드: 31^8 ≈ 8.5×10^11
+const MUSIC = ["canon", "air", "prelude", "gymnopedie", "traumerei", "nocturne"];  // 배경음악 (save-the-date/invite.js의 MUSIC과 같게)
 const MAX_PHOTOS = 15;  // 사진첩 (표지 사진 별도)
 const MAX_STORED = 24;
 // 지운 사진이 남의 캐시에 오래 남지 않게: 각자 폰에만 하루
@@ -335,6 +336,7 @@ function sanitize(d, storedPhotos) {
     },
     cover: okPid(d.cover) ? d.cover : "",
     og: okPid(d.og) ? d.og : "",   // 카톡 미리보기용 2:1 사진 (표지에서 잘라 만든 것)
+    music: MUSIC.includes(d.music) ? d.music : "",
     photos: [...new Set(photos)].slice(0, MAX_PHOTOS),
     way: str(d.way, 500),
     notice: { title: str(n.title, 30), body: str(n.body, 400) },
@@ -388,6 +390,7 @@ async function csp(env) {
     `style-src ${asset} https://fonts.googleapis.com 'unsafe-inline'`,
     "font-src https://fonts.gstatic.com",
     `img-src 'self' ${asset} data:`,
+    `media-src ${asset}`,
     "base-uri 'none'", "object-src 'none'", "form-action 'none'", "frame-ancestors 'none'",
   ].join("; ");
 }
