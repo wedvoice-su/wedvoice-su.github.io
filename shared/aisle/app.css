@@ -71,5 +71,6 @@
 .cover .top-btn{color:var(--cover-sub)}
 .who h1{margin-top:44px;font-size:clamp(40px,12.5vw,56px)}
 .who .pick button:disabled .q{color:var(--cover-accent);font-weight:700}
+.who .pick .q{white-space:nowrap}  /* 320px에서 "곧 / 공개돼요"로 갈라지지 않게 (12/29 양가 부모님 버튼) */
 .who .soon-note{margin-top:16px}
 .who .soon-note a{display:inline-block;padding:11px 0;margin:-11px 0;color:var(--cover-ink);font-weight:700;text-underline-offset:3px;white-space:nowrap}  /* 누르는 칸 40px, 줄 바뀔 때 통째로 */

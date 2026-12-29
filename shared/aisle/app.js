@@ -152,12 +152,14 @@ function who(){
   const card = r => isOn(r)
     ? `<button type="button" data-r="${r}"><span>${esc(R(r).pick)}</span><span class="q">${esc(fm(T.whoLen, { len:lenKo(planOf(r).total) }))}</span></button>`
     : `<button type="button" disabled><span>${esc(R(r).pick)}</span><span class="q">${esc(T.soonFor)}</span></button>`;
+  // 양가 부모님: 버튼만 (사회자님 12/29 "버튼만 추가"). 영상은 아직 없어서 늘 흐림 — 아이디어 52
+  const parents = `<button type="button" disabled><span>${esc(T.parentsPick)}</span><span class="q">${esc(T.soonFor)}</span></button>`;
   app.innerHTML = `
     <div class="top"><button class="top-btn" id="back">${esc(T.back)}</button><span>${esc(T.name)}</span></div>
     <h1>${br(T.whoTitle)}</h1>
     <div class="bar"></div>
     <p class="lead">${esc(T.whoLead)}</p>
-    <div class="pick">${ROLES.map(card).join("")}</div>
+    <div class="pick">${ROLES.map(card).join("")}${parents}</div>
     ${BRIDE_OPEN ? "" : `<p class="note soon-note">${esc(T.brideSoon)} <a href="${INSTA}" target="_blank" rel="noopener">${esc(T.soonInsta)}</a></p>`}
     <div class="again"><button class="text-btn cover-link" id="repick">${esc(T.edit)}</button></div>
     ${foot()}`;
