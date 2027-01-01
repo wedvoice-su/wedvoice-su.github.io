@@ -124,7 +124,7 @@
 
   // ===== 합계 =====
   // rows: [{ side "g"|"b", how "c" 봉투 | "a" 계좌, amt 원, tk 식권 수, who 누구 손님, no 봉투 번호, name }]
-  const BANDS = [[0, 30000, "3만 원 이하"], [30001, 50000, "5만 원"], [50001, 100000, "10만 원"], [100001, 200000, "20만 원"], [200001, 300000, "30만 원"], [300001, 500000, "50만 원"], [500001, 1000000, "100만 원"], [1000001, Infinity, "100만 원 넘음"]];
+  const BANDS = [[0, 30000, "3만 원까지"], [30001, 50000, "5만 원까지"], [50001, 100000, "10만 원까지"], [100001, 200000, "20만 원까지"], [200001, 300000, "30만 원까지"], [300001, 500000, "50만 원까지"], [500001, 1000000, "100만 원까지"], [1000001, Infinity, "100만 원 넘음"]];
   function bandOf(amt){ return BANDS.findIndex(b => amt >= b[0] && amt <= b[1]); }
   function sum(list, f){ let s = 0; for(const r of list) s += f ? f(r) : (r.amt || 0); return s; }
   // 금액을 아직 안 적은 줄은 amt가 null이에요 (0은 "빈 봉투"로 확인한 것). 합계에는 0으로 더해요.
@@ -187,6 +187,17 @@
     out.count = (out.gaps.g.length ? 1 : 0) + (out.gaps.b.length ? 1 : 0) + out.dupNo.g.length + out.dupNo.b.length + (out.noName.length ? 1 : 0) + (out.noAmt.length ? 1 : 0) + out.sameName.length + (out.big.length ? 1 : 0);
     return out;
   }
+  // 봉투를 번호 순서대로 20장씩 묶었을 때 묶음마다 몇 장 · 얼마인지 (한쪽 봉투만, 계좌는 빼고)
+  //   번호가 있는 봉투는 번호로(1~20, 21~40 …), 번호를 아예 안 적는 장부는 적은 순서로 나눠요. 섞여 있으면 번호 없는 봉투는 맨 끝에 따로(from = null).
+  function bundles(rows, side, size){
+    size = size || 20;
+    const list = rows.filter(r => r.side === side && r.how !== "a"), some = list.some(r => r.no), m = new Map();
+    list.forEach((r, i) => { const at = some ? r.no : i + 1, k = at ? Math.ceil(at / size) : Infinity; if(!m.has(k)) m.set(k, []); m.get(k).push(r); });
+    const end = some ? list.reduce((x, r) => Math.max(x, r.no || 0), 0) : list.length;
+    return [...m.entries()].sort((a, b) => a[0] === b[0] ? 0 : a[0] < b[0] ? -1 : 1).map(([k, l]) => ({
+      from: k === Infinity ? null : (k - 1) * size + 1, to: k === Infinity ? null : Math.min(k * size, end), byNo: some,
+      n: l.length, amt: sum(l), unk: l.filter(r => r.amt == null).length, ids: l.map(r => r.id) }));
+  }
   // 번호 목록을 짧게: [3,4,5,9] → "3~5, 9"
   function ranges(list){
     const out = []; let a = null, b = null;
@@ -199,7 +210,7 @@
   const BILLS = [50000, 10000, 5000, 1000];
   function cashTotal(c){ c = c || {}; return BILLS.reduce((s, b) => s + b * (+c[b] || 0), 0) + (+c.etc || 0); }
 
-  const api = { MAN, comma, won, manText, parseAmt, parseLine, normLine, parsePaste, guessCols, rowsFromTable, BANDS, bandOf, stats, cho, match, checks, ranges, BILLS, cashTotal };
+  const api = { MAN, comma, won, manText, parseAmt, parseLine, normLine, parsePaste, guessCols, rowsFromTable, BANDS, bandOf, stats, cho, match, checks, bundles, ranges, BILLS, cashTotal };
   if(typeof module !== "undefined" && module.exports) module.exports = api;
   root.DN = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -254,7 +254,10 @@ function rowHtml(r, o){
 }
 
 // ===== 적기 =====
-const F = { how: "c", no: null, noNone: false, tk: 1, who: "", rel: "", memo: "" };
+const F = { how: "c", no: null, noNone: false, tk: 1, tkSet: false, who: "", rel: "", memo: "" };
+// 식권 수의 처음 값: 봉투는 1장, 계좌는 0장(안 오고 보내기만 한 분이 많아서). 직접 누른 뒤에는 그대로 둬요.
+function tkReset(){ F.tk = F.how === "a" ? 0 : 1; F.tkSet = false; }
+function setHow(h){ F.how = h; if(!F.tkSet) tkReset(); }
 function curNo(){ return F.noNone ? null : (F.no || nextNo(S.side)); }
 function noBoxHtml(){
   if(F.how === "a") return `<span class="f-no acct">${esc(T.acctLabel)}</span>`;
@@ -392,8 +395,8 @@ function commit(amtWon, o){
   }
   if(!name && !o.noName){ commit.hold = { amt, later }; fMsg(T.needName, T.noNameAdd, "noNameAdd"); nameEl.focus(); return; }
   const cash = F.how !== "a";
-  const r = addRow({ side: S.side, how: F.how, no: cash && S.opt.no ? curNo() : null, name, amt, tk: S.opt.tk && cash ? tk : 0, who: S.opt.who ? F.who : "", rel: F.rel, memo: F.memo.trim() });
-  F.no = null; F.noNone = false; F.tk = 1; F.who = ""; F.rel = ""; F.memo = ""; commit.hold = null;
+  const r = addRow({ side: S.side, how: F.how, no: cash && S.opt.no ? curNo() : null, name, amt, tk: S.opt.tk ? tk : 0, who: S.opt.who ? F.who : "", rel: F.rel, memo: F.memo.trim() });
+  F.no = null; F.noNone = false; tkReset(); F.who = ""; F.rel = ""; F.memo = ""; commit.hold = null;
   nameEl.value = ""; amtEl.value = ""; $("#fMemo").value = ""; fMsg("");
   refreshForm(); refreshBook();
   nameEl.focus();
@@ -474,19 +477,26 @@ function editSheet(id){
 function swHtml(k, t, s){ return `<div class="sw"><div><b>${esc(t)}</b><span>${esc(s)}</span></div><button class="tg${S.opt[k] ? " on" : ""}" data-o="${k}" role="switch" aria-checked="${!!S.opt[k]}" aria-label="${esc(t)}"></button></div>`; }
 function bindSw(sh){ $$(".tg[data-o]", sh).forEach(b => b.onclick = () => { const k = b.dataset.o; S.opt[k] = !S.opt[k]; b.classList.toggle("on", S.opt[k]); b.setAttribute("aria-checked", String(S.opt[k])); if(k === "no"){ F.no = null; F.noNone = false; } saveS(); }); }
 // 처음 시작할 때 한 번: 어떻게 적을지 + 같이 적을 칸
+//   open 식이 끝나고(기본) · now 접수대에서 이름 · 금액 · 식권 수까지 바로 · desk 접수대에서 이름만
 function setupSheet(){
-  let later = false;
+  let way = "open", tkAuto = false;   // tkAuto: "바로 적어요"를 골라서 켜진 식권 칸 (다른 걸 고르면 다시 꺼요)
   const sh = openSheet(`<h3>${esc(T.setupTitle)}</h3>
     <div class="ways" role="radiogroup" aria-label="${esc(T.setupTitle)}">
       <button class="way on" data-w="open" role="radio" aria-checked="true"><b>${esc(T.setupOpen)}</b><span>${esc(T.setupOpenSub)}</span></button>
+      <button class="way" data-w="now" role="radio" aria-checked="false"><b>${esc(T.setupNow)}</b><span>${esc(T.setupNowSub)}</span></button>
       <button class="way" data-w="desk" role="radio" aria-checked="false"><b>${esc(T.setupDesk)}</b><span>${esc(T.setupDeskSub)}</span></button>
     </div>
     <span class="lbl" style="margin-top:18px">${esc(T.setupCols)}</span>
     ${swHtml("no", T.optNo, T.optNoSub)}${swHtml("tk", T.optTk, T.optTkSub)}${swHtml("who", T.optWho, T.optWhoSub)}
     <p class="note small">${esc(T.setupLead)}</p>`, T.setupTitle, { foot: `<div class="sheet-x"><button class="btn main" id="suGo">${esc(T.setupGo)}</button></div>` });
-  $$(".way", sh).forEach(b => b.onclick = () => { later = b.dataset.w === "desk"; $$(".way", sh).forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); }); });
+  $$(".way", sh).forEach(b => b.onclick = () => {
+    way = b.dataset.w; $$(".way", sh).forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); });
+    const tg = $('.tg[data-o="tk"]', sh);
+    if(way === "now" && !S.opt.tk){ tg.click(); tkAuto = true; } else if(way !== "now" && tkAuto && S.opt.tk) tg.click();
+  });
   bindSw(sh);
-  sh.querySelector("#suGo").onclick = () => { S.opt.later = later; S.setup = 1; saveS(); closeThen(() => go("book")); };
+  $('.tg[data-o="tk"]', sh).addEventListener("click", () => { tkAuto = false; });
+  sh.querySelector("#suGo").onclick = () => { S.opt.later = way === "desk"; S.setup = 1; saveS(); closeThen(() => go("book")); };
 }
 function optsSheet(){
   const sh = openSheet(`<h3>${esc(T.optsTitle)}</h3>
@@ -595,14 +605,22 @@ function checksHtml(ck){
   return li.length ? `<ul class="ck">${li.join("")}</ul>` : `<p class="allok">${CHECK.replace('stroke="#fff"', 'stroke="currentColor"').replace("<svg", '<svg width="18" height="18"')}${esc(T.ckAllOk)}</p>`;
 }
 function cashHtml(st){
-  const c = S.cash[cashSide] || {}, tot = DN.cashTotal(c), led = st[cashSide].cash, d = tot - led;
+  const c = S.cash[cashSide] || {}, tot = DN.cashTotal(c), led = st[cashSide].cash, d = tot - led, bd = DN.bundles(S.rows, cashSide), many = bd.length > 1;
   const cmp = !tot ? `<div class="cmp wait">${esc(fm(T.cashWait, { side: sideName(cashSide), amt: won(led) }))}</div>`
     : d === 0 ? `<div class="cmp ok">${esc(fm(T.cashOk, { amt: won(tot) }))}</div>`
-    : `<div class="cmp diff">${esc(fm(T.cashSum, { amt: won(tot) }))} — ${esc(fm(d > 0 ? T.cashMore : T.cashLess, { d: won(Math.abs(d)) }))}</div>`;
+    : `<div class="cmp diff">${esc(fm(T.cashSum, { amt: won(tot) }))} — ${esc(fm(d > 0 ? T.cashMore : T.cashLess, { d: won(Math.abs(d)) }))}${many ? " " + esc(T.cashBundle) : ""}</div>`;
   return `${segHtml("cashSeg", SIDES.map(s => [s, sideName(s)]), cashSide)}
     <div class="bills">${DN.BILLS.map(b => `<label for="bill${b}">${esc(fm(T.bill, { b: DN.comma(b) }))}</label><input class="in" id="bill${b}" data-bill="${b}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="0" value="${c[b] || ""}" aria-label="${esc(fm(T.bill, { b: DN.comma(b) }))} ${esc(T.billUnit)}"><output>${c[b] ? esc(won(b * c[b])) : ""}</output>`).join("")}
       <label for="billEtc">${esc(T.cashEtc)}</label><input class="in" id="billEtc" data-bill="etc" type="text" inputmode="numeric" maxlength="11" placeholder="0" value="${c.etc ? DN.comma(c.etc) : ""}"><output>${esc(T.cashEtcUnit)}</output>
-    </div>${cmp}`;
+    </div>${cmp}${many ? bundleHtml(bd) : ""}`;
+}
+// 20장 묶음별 합계: 합계가 안 맞을 때 백 장을 다 보지 않고 다른 묶음만 찾게. 줄을 누르면 그 묶음의 봉투만 목록으로
+let bundleOpen = false, sumBack = null;   // sumBack: 묶음을 보고 돌아왔을 때 정산 화면을 보던 자리로
+function bundleHtml(bd){
+  const name = b => b.from == null ? T.bdNone : fm(b.byNo ? T.bdNo : T.bdOrd, { a: b.from, b: b.to });
+  return `<details class="bd" id="bd"${bundleOpen ? " open" : ""}><summary>${esc(T.bdTitle)}</summary>
+    <p class="lead">${esc(T.bdLead)}</p>
+    <ul>${bd.map(b => `<li><button data-a="bundle" data-ids="${b.ids.join(",")}" data-what="${esc(fm(T.bdWhat, { side: sideName(cashSide), b: name(b) }))}"><span><b>${esc(name(b))}</b><small>${esc(fm(T.bdN, { n: b.n }))}${b.unk ? ` · ${esc(fm(T.bdUnk, { n: b.unk }))}` : ""}</small></span><em>${esc(won(b.amt))}</em><i aria-hidden="true">›</i></button></li>`).join("")}</ul></details>`;
 }
 function sum(){
   const st = DN.stats(S.rows);
@@ -650,7 +668,7 @@ function sum(){
     </div>
   </div>`);
   bindCash(); bindTk();
-  window.scrollTo(0, 0);
+  window.scrollTo(0, sumBack || 0); sumBack = null;
 }
 // 소속 · 관계별: 적은 것 + "안 적음" 한 줄
 function relRows(st){
@@ -696,6 +714,7 @@ function bindCash(){
     const st = DN.stats(S.rows), tmp = document.createElement("div"); tmp.innerHTML = cashHtml(st);
     const old = $(".cmp", box), neu = $(".cmp", tmp); if(old && neu) old.replaceWith(neu);
   });
+  const bd = $("#bd", box); if(bd) bd.ontoggle = () => { bundleOpen = bd.open; };
 }
 
 // ===== 내보내기: 엑셀 =====
@@ -1057,11 +1076,11 @@ const ACT = {
   other(){ const sh = openSheet(`<h3>${esc(T.otherTitle)}</h3><p>${esc(T.otherBody)}</p><div class="btns"><button class="btn main" id="otLoad">${esc(T.otherLoad)}</button></div>`, T.otherTitle); sh.querySelector("#otLoad").onclick = () => closeThen(pickBackup); },
   home(){ if(history.state && history.state.sc && history.state.sc !== "home") history.back(); else go("home", "replace"); },
   back(){ history.back(); },
-  tab(b){ L.only = null; go(b.dataset.t); },
+  tab(b){ L.only = null; sumBack = null; go(b.dataset.t); },
   opts(){ optsSheet(); },
   side(b){ S.side = b.dataset.s; F.no = null; F.noNone = false; saveS(); setLast(null); refreshForm(); refreshBook(); },
-  how(b){ F.how = b.dataset.h; refreshForm(); const n = $("#fName"); if(n) n.focus(); },
-  tk(b){ F.tk = Math.max(0, Math.min(99, F.tk + +b.dataset.d)); const el = $("#fTk"); if(el) el.textContent = fm(T.tkUnit, { n: F.tk }); },
+  how(b){ setHow(b.dataset.h); refreshForm(); const n = $("#fName"); if(n) n.focus(); },
+  tk(b){ F.tkSet = true; F.tk = Math.max(0, Math.min(99, F.tk + +b.dataset.d)); const el = $("#fTk"); if(el) el.textContent = fm(T.tkUnit, { n: F.tk }); },
   who(b){ F.who = F.who === b.dataset.w ? "" : b.dataset.w; refreshForm(); },
   rel(b){ F.rel = F.rel === b.dataset.r ? "" : b.dataset.r; refreshForm(); },
   quick(b){ commit(+b.dataset.q * DN.MAN); },
@@ -1082,7 +1101,7 @@ const ACT = {
   pAdd(){
     const { rows } = pasteRows(); if(!rows.length) return;
     const keep = S.side; S.side = P.side;
-    for(const r of rows) addRow({ side: P.side, how: P.how, no: P.how === "c" && S.opt.no ? nextNo(P.side) : null, name: r.name, amt: r.amt, tk: P.how === "c" && S.opt.tk ? (r.tk != null ? r.tk : 1) : 0 });
+    for(const r of rows) addRow({ side: P.side, how: P.how, no: P.how === "c" && S.opt.no ? nextNo(P.side) : null, name: r.name, amt: r.amt, tk: S.opt.tk ? (r.tk != null ? r.tk : P.how === "c" ? 1 : 0) : 0 });
     S.side = P.side; saveS();
     const n = rows.length; P.res = null; P.text = "";
     history.back(); setTimeout(() => toast(fm(T.pasteAdded, { side: sideName(P.side), n })), 80);
@@ -1092,7 +1111,8 @@ const ACT = {
   sort(){ L.sort = SORTS[(SORTS.indexOf(L.sort) + 1) % SORTS.length]; list(); },
   onlyClear(){ L.only = null; list(); },
   ckSee(b){ L.only = { ids: b.dataset.ids.split(",").map(Number), what: b.dataset.what }; go("list", "push"); },   // 뒤로 가기 = 정산으로
-  gapGo(b){ const side = b.dataset.s, g = getChecks().gaps[side]; if(!g.length) return; S.side = side; F.how = "c"; F.no = g[0]; saveS(); go("book"); },
+  bundle(b){ const y = scrollY; ACT.ckSee(b); sumBack = y; },
+  gapGo(b){ const side = b.dataset.s, g = getChecks().gaps[side]; if(!g.length) return; S.side = side; setHow("c"); F.no = g[0]; saveS(); go("book"); },
   gapSkip(b){ const side = b.dataset.s, g = getChecks().gaps[side]; if(!g.length) return; S.skip[side] = [...new Set([...(S.skip[side] || []), ...g])]; saveS(); sum(); toast(fm(T.ckSkipDone, { side: sideName(side), list: DN.ranges(g) })); },
   xlsx(){ saveXlsx(); },
   img(){ saveImage(); },
