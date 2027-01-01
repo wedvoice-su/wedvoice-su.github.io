@@ -1,7 +1,7 @@
 // 청첩장 · 식권 만들기 — 화면 흐름: 첫 화면 → ① 디자인 → ② 내용 → ③ 꾸미기 → ④ 식권 → ⑤ 인쇄 파일 받기
 // 적은 내용은 이 휴대폰(localStorage)에, 사진은 IndexedDB에만 저장해요. 서버로 보내는 것 없음.
 
-const OPEN = false;   // 공개하면 true (그 전엔 주소 뒤에 ?preview 를 붙여야 열려요)
+const OPEN = true;   // 공개하면 true (그 전엔 주소 뒤에 ?preview 를 붙여야 열려요)
 const KEY = "kindly-join-us.v1";
 const ANDROID = /Android/i.test(navigator.userAgent || "");
 const DPI_PDF = 600, DPI_JPG = 600;   // 인쇄 파일 해상도: 600 (300이면 6pt 글자 가장자리가 번져요 — docs/청첩장-식권/인쇄파일-검증.md). 휴대폰 메모리가 모자라면 export.js가 알아서 낮춰요
