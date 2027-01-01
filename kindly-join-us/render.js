@@ -325,6 +325,32 @@ const ART = {
     }
     ctx.beginPath(); ctx.arc(cx, cy, r * .11, 0, Math.PI * 2); ctx.fill();
   },
+  // 우표 종이: 가장자리를 작은 반원으로 톡톡 뜯은 모양. o.d = 뜯긴 자리 간격(mm)
+  postage(ctx, w, h, o){
+    const d = o.d || Math.min(w, h) * .06, nx = Math.max(4, Math.round(w / d)), ny = Math.max(4, Math.round(h / d));
+    const sx = w / nx, sy = h / ny, r = Math.min(sx, sy) * .3;
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    for(let i = 0; i < nx; i++) ctx.arc(sx * (i + .5), 0, r, Math.PI, 0, true);
+    ctx.lineTo(w, 0);
+    for(let i = 0; i < ny; i++) ctx.arc(w, sy * (i + .5), r, -Math.PI / 2, Math.PI / 2, true);
+    ctx.lineTo(w, h);
+    for(let i = nx; i > 0; i--) ctx.arc(sx * (i - .5), h, r, 0, Math.PI, true);
+    ctx.lineTo(0, h);
+    for(let i = ny; i > 0; i--) ctx.arc(0, sy * (i - .5), r, Math.PI / 2, -Math.PI / 2, true);
+    ctx.closePath(); o.style === "line" ? ctx.stroke() : ctx.fill();
+  },
+  // 우체국 소인: 동그라미 두 줄 + 오른쪽으로 흐르는 물결 네 줄
+  postmark(ctx, w, h, o){
+    const r = h / 2, x0 = h * 1.02, L = w - x0, n = Math.max(2, Math.round(L / (h * .42)));
+    ctx.beginPath(); ctx.arc(r, r, r - ctx.lineWidth, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r, r, r * .74, 0, Math.PI * 2); ctx.stroke();
+    for(let k = 0; k < 4; k++){
+      const y = h * (.23 + k * .18), a = h * .07, sx = L / n;
+      ctx.beginPath(); ctx.moveTo(x0, y);
+      for(let i = 0; i < n; i++) ctx.bezierCurveTo(x0 + sx * (i + .33), y - a * 1.6, x0 + sx * (i + .67), y + a * 1.6, x0 + sx * (i + 1), y);
+      ctx.stroke();
+    }
+  },
   // 타원 틀
   oval(ctx, w, h, o){ artDash(ctx, o); ctx.beginPath(); ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); o.style === "fill" ? ctx.fill() : ctx.stroke(); if(o.double){ ctx.beginPath(); ctx.ellipse(w / 2, h / 2, w / 2 - Math.min(w, h) * .03, h / 2 - Math.min(w, h) * .03, 0, 0, Math.PI * 2); ctx.stroke(); } },
   // 실링 왁스 (울퉁불퉁한 가장자리 + 안쪽 동그라미)
@@ -373,7 +399,7 @@ const ART = {
     }
   }
 };
-const ART_NAMES = { oval: "타원 틀", wax: "실링", polka: "물방울", sprig: "잎 가지", wreath: "리스", arch: "아치", frame: "네모 틀", scallop: "물결 테두리", divider: "가운데 선", line: "가로선", vline: "세로선", dots: "점 세 개", heart: "하트", rings: "반지", sparkle: "반짝이", tulip: "튤립", bow: "리본", sun: "햇살", gingham: "체크무늬", blossom: "작은 꽃", seal: "동그라미", stamp: "도장 자리", perf: "절취선", vine: "잎 구분선" };
+const ART_NAMES = { postage: "우표", postmark: "소인", oval: "타원 틀", wax: "실링", polka: "물방울", sprig: "잎 가지", wreath: "리스", arch: "아치", frame: "네모 틀", scallop: "물결 테두리", divider: "가운데 선", line: "가로선", vline: "세로선", dots: "점 세 개", heart: "하트", rings: "반지", sparkle: "반짝이", tulip: "튤립", bow: "리본", sun: "햇살", gingham: "체크무늬", blossom: "작은 꽃", seal: "동그라미", stamp: "도장 자리", perf: "절취선", vine: "잎 구분선" };
 
 function drawArt(ctx, el, s, pal){
   const fn = ART[el.art]; if(!fn) return;
