@@ -118,6 +118,7 @@ details.more[open] summary::before{content:"－ "}
 .toggle input:checked{background:var(--accent)}
 .toggle input:checked::after{transform:translateX(18px)}
 .filebtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:1.5px dashed var(--sub);border-radius:12px;background:var(--paper);padding:14px;font-size:15px;font-weight:700;color:var(--ink);min-height:48px;cursor:pointer}
+.filebtn svg{width:22px;height:22px;flex:0 0 auto}
 .thumb{display:block;max-width:100%;max-height:140px;border-radius:8px;margin:8px auto 0}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
